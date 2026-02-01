@@ -9,6 +9,7 @@ import Properties from "@/pages/properties";
 import PropertyDetail from "@/pages/property-detail";
 import UnitDetail from "@/pages/unit-detail";
 import AgentsPage from "@/pages/agents";
+import AgentDetailPage from "@/pages/agent-detail";
 import LeadsPage from "@/pages/leads";
 import CalendarView from "@/pages/calendar-view";
 import NotFound from "@/pages/not-found";
@@ -22,6 +23,7 @@ function Router() {
         <Route path="/properties/:id" component={PropertyDetail} />
         <Route path="/units/:id" component={UnitDetail} />
         <Route path="/agents" component={AgentsPage} />
+        <Route path="/agents/:id" component={AgentDetailPage} />
         <Route path="/leads" component={LeadsPage} />
         <Route path="/calendar" component={CalendarView} />
         <Route component={NotFound} />

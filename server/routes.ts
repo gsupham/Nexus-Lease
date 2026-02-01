@@ -93,6 +93,18 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/agents/:id", async (req, res) => {
+    try {
+      const agent = await storage.getAgent(req.params.id);
+      if (!agent) {
+        return res.status(404).json({ error: "Agent not found" });
+      }
+      res.json(agent);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.get("/api/active-negotiations", async (req, res) => {
     try {
       const unitId = req.query.unitId as string | undefined;

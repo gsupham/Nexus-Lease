@@ -34,6 +34,7 @@ export interface IStorage {
   updateUnitAgent(id: string, agentId: string | null): Promise<Unit | undefined>;
   
   createAgent(agent: InsertAgent): Promise<Agent>;
+  getAgent(id: string): Promise<Agent | undefined>;
   getAgents(propertyId?: string): Promise<Agent[]>;
   
   createAvailabilityEntry(entry: InsertAvailabilityCache): Promise<AvailabilityCache>;
@@ -104,6 +105,11 @@ export class DbStorage implements IStorage {
 
   async createAgent(agent: InsertAgent): Promise<Agent> {
     const [result] = await db.insert(agents).values(agent).returning();
+    return result;
+  }
+
+  async getAgent(id: string): Promise<Agent | undefined> {
+    const [result] = await db.select().from(agents).where(eq(agents.id, id));
     return result;
   }
 

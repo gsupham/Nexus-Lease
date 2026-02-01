@@ -65,11 +65,23 @@ export async function seedMockData() {
     ];
 
     for (const agentName of agentNames) {
+      const workSchedule = {
+        monday: { start: "09:00", end: "17:00", enabled: true },
+        tuesday: { start: "09:00", end: "17:00", enabled: true },
+        wednesday: { start: "09:00", end: "17:00", enabled: true },
+        thursday: { start: "09:00", end: "17:00", enabled: true },
+        friday: { start: "09:00", end: "17:00", enabled: true },
+        saturday: { start: "10:00", end: "14:00", enabled: Math.random() > 0.5 },
+        sunday: { start: "00:00", end: "00:00", enabled: false },
+      };
+      
       const agent: InsertAgent = {
         name: agentName,
         email: `${agentName.toLowerCase().replace(" ", ".")}@${createdProperty.name.toLowerCase().replace(" ", "")}.com`,
+        phone: `+1${randomInt(200, 999)}${randomInt(100, 999)}${randomInt(1000, 9999)}`,
         propertyIdLink: createdProperty.id,
         calendarUri: null,
+        workSchedule: JSON.stringify(workSchedule),
       };
       await storage.createAgent(agent);
     }

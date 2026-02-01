@@ -36,8 +36,10 @@ export const agents = pgTable("agents", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
+  phone: text("phone"),
   propertyIdLink: varchar("property_id_link").references(() => properties.id, { onDelete: "set null" }),
   calendarUri: text("calendar_uri"),
+  workSchedule: text("work_schedule"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

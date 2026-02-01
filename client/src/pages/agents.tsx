@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Users, Mail, Building, Calendar as CalendarIcon } from "lucide-react";
@@ -60,32 +61,34 @@ export default function AgentsPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {agents?.map((agent) => (
-          <Card key={agent.id} className="hover:border-primary/40 transition-all group" data-testid={`card-agent-${agent.id}`}>
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center justify-between">
-                <span className="group-hover:text-primary transition-colors">{agent.name}</span>
-                <Badge variant="outline" className="font-normal">Agent</Badge>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Mail className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{agent.email}</span>
-                </div>
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Building className="h-4 w-4 shrink-0" />
-                  <span>{getPropertyName(agent.propertyIdLink)}</span>
-                </div>
-                {agent.calendarUri && (
+          <Link key={agent.id} href={`/agents/${agent.id}`}>
+            <Card className="hover:border-primary/40 transition-all group cursor-pointer" data-testid={`card-agent-${agent.id}`}>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center justify-between">
+                  <span className="group-hover:text-primary transition-colors">{agent.name}</span>
+                  <Badge variant="outline" className="font-normal">Agent</Badge>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <CalendarIcon className="h-4 w-4 shrink-0" />
-                    <span className="truncate italic">Calendar Integrated</span>
+                    <Mail className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{agent.email}</span>
                   </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Building className="h-4 w-4 shrink-0" />
+                    <span>{getPropertyName(agent.propertyIdLink)}</span>
+                  </div>
+                  {agent.calendarUri && (
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <CalendarIcon className="h-4 w-4 shrink-0" />
+                      <span className="truncate italic">Calendar Integrated</span>
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </Link>
         ))}
       </div>
     </div>
