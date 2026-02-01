@@ -3,7 +3,7 @@ import { Link, useParams } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Calendar, ChevronRight, Home, Users } from "lucide-react";
+import { ArrowLeft, Calendar, ChevronRight, Home, Users, MapPin, Clock } from "lucide-react";
 
 interface Property {
   id: string;
@@ -91,9 +91,28 @@ export default function PropertyDetail() {
           </Button>
         </Link>
 
-        <h1 className="text-3xl font-bold mb-2" data-testid="text-property-name">{property.name}</h1>
-        <p className="text-muted-foreground">{property.address}</p>
-        <p className="text-sm text-muted-foreground">{property.timezone}</p>
+        <h1 className="text-3xl font-bold mb-4" data-testid="text-property-name">{property.name}</h1>
+        
+        <Card className="mb-6">
+          <CardContent className="pt-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="flex items-start gap-3" data-testid="property-address">
+                <MapPin className="h-5 w-5 text-primary mt-0.5 shrink-0" />
+                <div>
+                  <p className="text-sm text-muted-foreground">Address</p>
+                  <p className="font-medium">{property.address}</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3" data-testid="property-timezone">
+                <Clock className="h-5 w-5 text-primary mt-0.5 shrink-0" />
+                <div>
+                  <p className="text-sm text-muted-foreground">Timezone</p>
+                  <p className="font-medium">{property.timezone.replace("America/", "").replace("_", " ")}</p>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">

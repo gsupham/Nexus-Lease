@@ -26,6 +26,7 @@ export const units = pgTable("units", {
   sqft: integer("sqft"),
   floorPlan: text("floor_plan"),
   amenities: text("amenities").array(),
+  assignedAgentId: varchar("assigned_agent_id").references(() => agents.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

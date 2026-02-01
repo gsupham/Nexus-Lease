@@ -30,6 +30,7 @@ export interface IStorage {
   getUnits(propertyId?: string): Promise<Unit[]>;
   getUnit(id: string): Promise<Unit | undefined>;
   updateUnitStatus(id: string, status: "Vacant" | "Occupied" | "Notice"): Promise<void>;
+  updateUnitAgent(id: string, agentId: string | null): Promise<Unit | undefined>;
   
   createAgent(agent: InsertAgent): Promise<Agent>;
   getAgents(propertyId?: string): Promise<Agent[]>;
@@ -87,6 +88,11 @@ export class DbStorage implements IStorage {
 
   async updateUnitStatus(id: string, status: "Vacant" | "Occupied" | "Notice"): Promise<void> {
     await db.update(units).set({ status }).where(eq(units.id, id));
+  }
+
+  async updateUnitAgent(id: string, agentId: string | null): Promise<Unit | undefined> {
+    const [result] = await db.update(units).set({ assignedAgentId: agentId }).where(eq(units.id, id)).returning();
+    return result;
   }
 
   async createAgent(agent: InsertAgent): Promise<Agent> {

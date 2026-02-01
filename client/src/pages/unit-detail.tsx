@@ -4,7 +4,14 @@ import { Link, useParams } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Calendar, Clock, Lock, Unlock, Plus, Bed, Bath, Square, Home, Tag } from "lucide-react";
+import { ArrowLeft, Calendar, Clock, Lock, Unlock, Plus, Bed, Bath, Square, Home, Tag, User } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { format, addDays, startOfDay, addHours } from "date-fns";
 import { toast } from "sonner";
 import {
@@ -28,6 +35,13 @@ interface Unit {
   sqft: number | null;
   floorPlan: string | null;
   amenities: string[] | null;
+  assignedAgentId: string | null;
+}
+
+interface Agent {
+  id: string;
+  name: string;
+  email: string;
 }
 
 interface Property {
@@ -153,6 +167,16 @@ export default function UnitDetail() {
     enabled: !!unit?.propertyId,
   });
 
+  const { data: agents } = useQuery<Agent[]>({
+    queryKey: ["agents", unit?.propertyId],
+    queryFn: async () => {
+      const res = await fetch(`/api/agents?propertyId=${unit?.propertyId}`);
+      if (!res.ok) throw new Error("Failed to fetch agents");
+      return res.json();
+    },
+    enabled: !!unit?.propertyId,
+  });
+
   const { data: calendarData, refetch: refetchCalendar } = useQuery<{
     availability: AvailabilityEntry[];
     negotiations: ActiveNegotiation[];
@@ -199,6 +223,22 @@ export default function UnitDetail() {
       setBlockStartTime("");
       setBlockEndTime("");
       toast.success("Manual block created");
+    },
+  });
+
+  const assignAgentMutation = useMutation({
+    mutationFn: async (agentId: string | null) => {
+      const res = await fetch(`/api/units/${id}/agent`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agentId }),
+      });
+      if (!res.ok) throw new Error("Failed to assign agent");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["unit", id] });
+      toast.success("Agent assignment updated");
     },
   });
 
