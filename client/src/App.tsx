@@ -8,6 +8,7 @@ import Dashboard from "@/pages/dashboard";
 import Properties from "@/pages/properties";
 import PropertyDetail from "@/pages/property-detail";
 import UnitDetail from "@/pages/unit-detail";
+import AgentsPage from "@/pages/agents";
 import CalendarView from "@/pages/calendar-view";
 import NotFound from "@/pages/not-found";
 
@@ -19,6 +20,7 @@ function Router() {
         <Route path="/properties" component={Properties} />
         <Route path="/properties/:id" component={PropertyDetail} />
         <Route path="/units/:id" component={UnitDetail} />
+        <Route path="/agents" component={AgentsPage} />
         <Route path="/calendar" component={CalendarView} />
         <Route component={NotFound} />
       </Switch>
