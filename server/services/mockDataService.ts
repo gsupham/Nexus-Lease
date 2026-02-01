@@ -1,5 +1,5 @@
 import { storage } from "../storage";
-import type { InsertProperty, InsertUnit, InsertAgent, InsertAvailabilityCache } from "@shared/schema";
+import type { InsertProperty, InsertUnit, InsertAgent, InsertAvailabilityCache, InsertLeadConversation, InsertMessage } from "@shared/schema";
 
 const TIMEZONES = [
   "America/New_York",
@@ -18,6 +18,22 @@ const PROPERTY_NAMES = [
 ];
 
 const UNIT_STATUSES: Array<"Vacant" | "Occupied" | "Notice"> = ["Vacant", "Occupied", "Notice"];
+
+const LEAD_SOURCES = ["SMS", "PHONE", "APARTMENTS_COM", "FACEBOOK", "ZILLOW", "WALK_IN", "OTHER"] as const;
+const LEAD_STATES = ["INQUIRY", "OFFERING", "SOFT_LOCKED", "CONFIRMED_PENDING_PMS", "CONFIRMED", "CANCELLED", "EXPIRED"] as const;
+
+const FIRST_NAMES = ["Michael", "Jennifer", "David", "Sarah", "James", "Emily", "Robert", "Jessica", "Daniel", "Ashley"];
+const LAST_NAMES = ["Garcia", "Martinez", "Johnson", "Williams", "Brown", "Davis", "Miller", "Wilson", "Anderson", "Taylor"];
+
+const INITIAL_MESSAGES = [
+  "Hi, I saw your listing and I'm interested in scheduling a tour",
+  "Hello! Do you have any 2BR units available?",
+  "I'm looking to move next month. What's your availability?",
+  "Can I schedule a showing for this weekend?",
+  "Interested in your apartments. What are the rates?",
+  "Hey, I found you on Apartments.com. Still available?",
+  "Looking for a pet-friendly unit. Do you allow dogs?",
+];
 
 function randomChoice<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -111,10 +127,64 @@ export async function seedMockData() {
     console.log(`    ✓ Created 20 units and 2 agents for ${createdProperty.name}`);
   }
 
-  console.log("✅ Mock data seeding complete!");
+  console.log("✅ Property/Unit seeding complete!");
   console.log(`   - ${propertyIds.length} properties`);
   console.log(`   - ${propertyIds.length * 20} units`);
   console.log(`   - ${propertyIds.length * 2} agents`);
+
+  await seedMockLeads();
+}
+
+async function seedMockLeads() {
+  console.log("🌱 Seeding mock leads...");
+  
+  const allUnits = await storage.getUnits();
+  const vacantUnits = allUnits.filter(u => u.status === "Vacant");
+  const agents = await storage.getAgents();
+  
+  const leadCount = 25;
+  
+  for (let i = 0; i < leadCount; i++) {
+    const firstName = randomChoice(FIRST_NAMES);
+    const lastName = randomChoice(LAST_NAMES);
+    const source = randomChoice([...LEAD_SOURCES]);
+    const state = randomChoice([...LEAD_STATES]);
+    const targetUnit = vacantUnits.length > 0 ? randomChoice(vacantUnits) : null;
+    const assignedAgent = agents.length > 0 && Math.random() > 0.3 ? randomChoice(agents) : null;
+    
+    const phone = `+1${randomInt(200, 999)}${randomInt(100, 999)}${randomInt(1000, 9999)}`;
+    const prospectId = `lead_${Date.now()}_${randomInt(1000, 9999)}_${i}`;
+    
+    const lead: InsertLeadConversation = {
+      prospectId,
+      prospectName: `${firstName} ${lastName}`,
+      prospectPhone: phone,
+      prospectEmail: `${firstName.toLowerCase()}.${lastName.toLowerCase()}@email.com`,
+      source,
+      lastMessage: randomChoice(INITIAL_MESSAGES),
+      currentState: state,
+      writeBackSuccess: state === "CONFIRMED" ? 1 : 0,
+      activeUnitId: targetUnit?.id || null,
+      assignedAgentId: assignedAgent?.id || null,
+    };
+    
+    const createdLead = await storage.createOrUpdateLeadConversation(lead);
+    
+    const messageCount = randomInt(1, 5);
+    for (let m = 0; m < messageCount; m++) {
+      const isInbound = m % 2 === 0;
+      await storage.createMessage({
+        conversationId: createdLead.id,
+        direction: isInbound ? "INBOUND" : "OUTBOUND",
+        content: isInbound 
+          ? randomChoice(INITIAL_MESSAGES) 
+          : `Thanks for reaching out! I'd be happy to help you find the right unit. ${m > 0 ? "Let me check availability for you." : ""}`,
+        senderType: isInbound ? "PROSPECT" : "AI",
+      });
+    }
+  }
+  
+  console.log(`✅ Created ${leadCount} sample leads with messages`);
 }
 
 export async function simulateInboundLead() {
@@ -128,16 +198,32 @@ export async function simulateInboundLead() {
   }
 
   const targetUnit = randomChoice(vacantUnits);
+  const firstName = randomChoice(FIRST_NAMES);
+  const lastName = randomChoice(LAST_NAMES);
+  const source = randomChoice([...LEAD_SOURCES]);
+  const phone = `+1${randomInt(200, 999)}${randomInt(100, 999)}${randomInt(1000, 9999)}`;
+  const message = randomChoice(INITIAL_MESSAGES);
   
-  await storage.createOrUpdateLeadConversation({
+  const lead = await storage.createOrUpdateLeadConversation({
     prospectId,
-    lastMessage: "Hi, I'm interested in viewing a unit. When is available?",
+    prospectName: `${firstName} ${lastName}`,
+    prospectPhone: phone,
+    prospectEmail: `${firstName.toLowerCase()}.${lastName.toLowerCase()}@email.com`,
+    source,
+    lastMessage: message,
     currentState: "INQUIRY",
     writeBackSuccess: 0,
     activeUnitId: targetUnit.id,
   });
 
-  console.log(`📩 Simulated inbound lead: ${prospectId} for unit ${targetUnit.unitNumber}`);
+  await storage.createMessage({
+    conversationId: lead.id,
+    direction: "INBOUND",
+    content: message,
+    senderType: "PROSPECT",
+  });
+
+  console.log(`📩 Simulated inbound lead: ${prospectId} (${source}) for unit ${targetUnit.unitNumber}`);
 }
 
 export async function simulateRandomPMSUpdate() {

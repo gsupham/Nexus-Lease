@@ -5,11 +5,12 @@ import {
   type AvailabilityCache, type InsertAvailabilityCache,
   type ActiveNegotiation, type InsertActiveNegotiation,
   type LeadConversation, type InsertLeadConversation,
-  properties, units, agents, availabilityCache, activeNegotiations, leadConversations
+  type Message, type InsertMessage,
+  properties, units, agents, availabilityCache, activeNegotiations, leadConversations, messages
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
-import { eq, and, gte, lte, sql } from "drizzle-orm";
+import { eq, and, gte, lte, sql, desc } from "drizzle-orm";
 
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL must be set");
@@ -49,9 +50,15 @@ export interface IStorage {
   
   createOrUpdateLeadConversation(conversation: InsertLeadConversation): Promise<LeadConversation>;
   getLeadConversation(prospectId: string): Promise<LeadConversation | undefined>;
+  getLeadConversationById(id: string): Promise<LeadConversation | undefined>;
+  getLeadConversations(filters?: { source?: string; state?: string }): Promise<LeadConversation[]>;
   updateLeadConversationState(prospectId: string, state: string, writeBackSuccess?: number): Promise<void>;
   
+  createMessage(message: InsertMessage): Promise<Message>;
+  getMessagesForConversation(conversationId: string): Promise<Message[]>;
+  
   getPropertyWithVacancyCounts(): Promise<Array<Property & { vacantCount: number; totalCount: number }>>;
+  getLeadStats(): Promise<{ bySource: Record<string, number>; byState: Record<string, number>; total: number }>;
 }
 
 export class DbStorage implements IStorage {
@@ -202,12 +209,57 @@ export class DbStorage implements IStorage {
     return result;
   }
 
+  async getLeadConversationById(id: string): Promise<LeadConversation | undefined> {
+    const [result] = await db.select().from(leadConversations).where(eq(leadConversations.id, id));
+    return result;
+  }
+
+  async getLeadConversations(filters?: { source?: string; state?: string }): Promise<LeadConversation[]> {
+    let query = db.select().from(leadConversations);
+    const conditions = [];
+    
+    if (filters?.source) {
+      conditions.push(eq(leadConversations.source, filters.source as any));
+    }
+    if (filters?.state) {
+      conditions.push(eq(leadConversations.currentState, filters.state as any));
+    }
+    
+    if (conditions.length > 0) {
+      return await db.select().from(leadConversations).where(and(...conditions)).orderBy(desc(leadConversations.updatedAt));
+    }
+    
+    return await db.select().from(leadConversations).orderBy(desc(leadConversations.updatedAt));
+  }
+
   async updateLeadConversationState(prospectId: string, state: string, writeBackSuccess?: number): Promise<void> {
     const updateData: any = { currentState: state, updatedAt: new Date() };
     if (writeBackSuccess !== undefined) {
       updateData.writeBackSuccess = writeBackSuccess;
     }
     await db.update(leadConversations).set(updateData).where(eq(leadConversations.prospectId, prospectId));
+  }
+
+  async createMessage(message: InsertMessage): Promise<Message> {
+    const [result] = await db.insert(messages).values(message).returning();
+    return result;
+  }
+
+  async getMessagesForConversation(conversationId: string): Promise<Message[]> {
+    return await db.select().from(messages).where(eq(messages.conversationId, conversationId)).orderBy(messages.createdAt);
+  }
+
+  async getLeadStats(): Promise<{ bySource: Record<string, number>; byState: Record<string, number>; total: number }> {
+    const leads = await db.select().from(leadConversations);
+    const bySource: Record<string, number> = {};
+    const byState: Record<string, number> = {};
+    
+    leads.forEach(lead => {
+      bySource[lead.source] = (bySource[lead.source] || 0) + 1;
+      byState[lead.currentState] = (byState[lead.currentState] || 0) + 1;
+    });
+    
+    return { bySource, byState, total: leads.length };
   }
 
   async getPropertyWithVacancyCounts(): Promise<Array<Property & { vacantCount: number; totalCount: number }>> {

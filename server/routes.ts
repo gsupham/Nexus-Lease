@@ -208,5 +208,46 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/leads", async (req, res) => {
+    try {
+      const source = req.query.source as string | undefined;
+      const state = req.query.state as string | undefined;
+      const leads = await storage.getLeadConversations({ source, state });
+      res.json(leads);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/leads/stats", async (req, res) => {
+    try {
+      const stats = await storage.getLeadStats();
+      res.json(stats);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/leads/:id", async (req, res) => {
+    try {
+      const lead = await storage.getLeadConversationById(req.params.id);
+      if (!lead) {
+        return res.status(404).json({ error: "Lead not found" });
+      }
+      res.json(lead);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/leads/:id/messages", async (req, res) => {
+    try {
+      const messages = await storage.getMessagesForConversation(req.params.id);
+      res.json(messages);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   return httpServer;
 }

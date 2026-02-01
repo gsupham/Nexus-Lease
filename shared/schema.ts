@@ -6,6 +6,8 @@ import { z } from "zod";
 export const unitStatusEnum = pgEnum("unit_status", ["Vacant", "Occupied", "Notice"]);
 export const availabilityStatusEnum = pgEnum("availability_status", ["AVAILABLE", "SOFT_LOCK", "BOOKED", "PMS_BLOCKED"]);
 export const conversationStateEnum = pgEnum("conversation_state", ["INQUIRY", "OFFERING", "SOFT_LOCKED", "CONFIRMED_PENDING_PMS", "CONFIRMED", "CANCELLED", "EXPIRED"]);
+export const leadSourceEnum = pgEnum("lead_source", ["SMS", "PHONE", "APARTMENTS_COM", "FACEBOOK", "ZILLOW", "WALK_IN", "OTHER"]);
+export const messageDirectionEnum = pgEnum("message_direction", ["INBOUND", "OUTBOUND"]);
 
 export const properties = pgTable("properties", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -63,12 +65,26 @@ export const activeNegotiations = pgTable("active_negotiations", {
 export const leadConversations = pgTable("lead_conversations", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   prospectId: text("prospect_id").notNull().unique(),
+  prospectName: text("prospect_name"),
+  prospectPhone: text("prospect_phone"),
+  prospectEmail: text("prospect_email"),
+  source: leadSourceEnum("source").notNull().default("OTHER"),
   lastMessage: text("last_message"),
   currentState: conversationStateEnum("current_state").notNull().default("INQUIRY"),
   writeBackSuccess: integer("write_back_success").notNull().default(0),
   activeUnitId: varchar("active_unit_id").references(() => units.id, { onDelete: "set null" }),
+  assignedAgentId: varchar("assigned_agent_id").references(() => agents.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const messages = pgTable("messages", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  conversationId: varchar("conversation_id").notNull().references(() => leadConversations.id, { onDelete: "cascade" }),
+  direction: messageDirectionEnum("direction").notNull(),
+  content: text("content").notNull(),
+  senderType: text("sender_type").notNull().default("AI"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 export const insertPropertySchema = createInsertSchema(properties).omit({
@@ -102,6 +118,11 @@ export const insertLeadConversationSchema = createInsertSchema(leadConversations
   updatedAt: true,
 });
 
+export const insertMessageSchema = createInsertSchema(messages).omit({
+  id: true,
+  createdAt: true,
+});
+
 export type InsertProperty = z.infer<typeof insertPropertySchema>;
 export type Property = typeof properties.$inferSelect;
 
@@ -119,3 +140,6 @@ export type ActiveNegotiation = typeof activeNegotiations.$inferSelect;
 
 export type InsertLeadConversation = z.infer<typeof insertLeadConversationSchema>;
 export type LeadConversation = typeof leadConversations.$inferSelect;
+
+export type InsertMessage = z.infer<typeof insertMessageSchema>;
+export type Message = typeof messages.$inferSelect;
