@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
-import { Building2, Calendar, LayoutDashboard, Settings, Zap, Users } from "lucide-react";
+import { Building2, Calendar, LayoutDashboard, Settings, Zap, Users, PanelLeft } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -14,6 +14,7 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarInset,
+  SidebarTrigger,
 } from "@/components/ui/sidebar";
 
 interface LayoutProps {
@@ -84,6 +85,9 @@ export function Layout({ children }: LayoutProps) {
       </Sidebar>
 
       <SidebarInset>
+        <header className="flex h-14 items-center gap-4 border-b bg-background px-4 lg:h-[60px]">
+          <SidebarTrigger className="h-8 w-8" />
+        </header>
         {children}
       </SidebarInset>
     </SidebarProvider>
