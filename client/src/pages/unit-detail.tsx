@@ -4,7 +4,7 @@ import { Link, useParams } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Calendar, Clock, Lock, Unlock, Plus } from "lucide-react";
+import { ArrowLeft, Calendar, Clock, Lock, Unlock, Plus, Bed, Bath, Square, Home, Tag } from "lucide-react";
 import { format, addDays, startOfDay, addHours } from "date-fns";
 import { toast } from "sonner";
 import {
@@ -23,6 +23,11 @@ interface Unit {
   unitNumber: string;
   status: "Vacant" | "Occupied" | "Notice";
   currentRent: number | null;
+  bedrooms: number;
+  bathrooms: string;
+  sqft: number | null;
+  floorPlan: string | null;
+  amenities: string[] | null;
 }
 
 interface Property {
@@ -352,6 +357,59 @@ export default function UnitDetail() {
           </Dialog>
         </div>
       </div>
+
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Home className="h-5 w-5" />
+            Unit Profile
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+            <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50" data-testid="unit-bedrooms">
+              <Bed className="h-5 w-5 text-primary" />
+              <div>
+                <p className="text-sm text-muted-foreground">Bedrooms</p>
+                <p className="font-semibold">{unit.bedrooms === 0 ? "Studio" : unit.bedrooms}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50" data-testid="unit-bathrooms">
+              <Bath className="h-5 w-5 text-primary" />
+              <div>
+                <p className="text-sm text-muted-foreground">Bathrooms</p>
+                <p className="font-semibold">{unit.bathrooms}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50" data-testid="unit-sqft">
+              <Square className="h-5 w-5 text-primary" />
+              <div>
+                <p className="text-sm text-muted-foreground">Square Feet</p>
+                <p className="font-semibold">{unit.sqft?.toLocaleString() || "N/A"}</p>
+              </div>
+            </div>
+            {unit.floorPlan && (
+              <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50" data-testid="unit-floorplan">
+                <Tag className="h-5 w-5 text-primary" />
+                <div>
+                  <p className="text-sm text-muted-foreground">Floor Plan</p>
+                  <p className="font-semibold">{unit.floorPlan}</p>
+                </div>
+              </div>
+            )}
+          </div>
+          {unit.amenities && unit.amenities.length > 0 && (
+            <div data-testid="unit-amenities">
+              <p className="text-sm text-muted-foreground mb-2">Amenities</p>
+              <div className="flex flex-wrap gap-2">
+                {unit.amenities.map((amenity, idx) => (
+                  <Badge key={idx} variant="outline">{amenity}</Badge>
+                ))}
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <Card className="mb-6">
         <CardHeader>

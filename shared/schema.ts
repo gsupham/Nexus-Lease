@@ -21,6 +21,11 @@ export const units = pgTable("units", {
   unitNumber: text("unit_number").notNull(),
   status: unitStatusEnum("status").notNull().default("Vacant"),
   currentRent: integer("current_rent"),
+  bedrooms: integer("bedrooms").notNull().default(1),
+  bathrooms: text("bathrooms").notNull().default("1"),
+  sqft: integer("sqft"),
+  floorPlan: text("floor_plan"),
+  amenities: text("amenities").array(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

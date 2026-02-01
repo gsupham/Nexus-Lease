@@ -59,12 +59,31 @@ export async function seedMockData() {
     }
 
     const unitIds: string[] = [];
+    const floorPlanMap: Record<number, string> = {
+      0: "Studio",
+      1: "1BR/1BA",
+      2: "2BR/1BA",
+      3: "3BR/2BA",
+    };
+    const amenityOptions = ["Washer/Dryer", "Dishwasher", "Balcony", "Patio", "Walk-in Closet", "Hardwood Floors", "Stainless Appliances", "Central AC", "Pet Friendly"];
+    
     for (let j = 1; j <= 20; j++) {
+      const bedrooms = randomInt(0, 3);
+      const bathrooms = bedrooms === 0 ? "1" : bedrooms === 1 ? "1" : `${randomInt(1, 2)}`;
+      const selectedAmenities = amenityOptions
+        .filter(() => Math.random() > 0.6)
+        .slice(0, randomInt(2, 5));
+      
       const unit: InsertUnit = {
         propertyId: createdProperty.id,
         unitNumber: `${randomChoice(["A", "B", "C", "D"])}${j.toString().padStart(2, "0")}`,
         status: randomChoice(UNIT_STATUSES),
         currentRent: randomInt(1200, 3500),
+        bedrooms,
+        bathrooms,
+        sqft: bedrooms === 0 ? randomInt(400, 600) : randomInt(600 + bedrooms * 200, 800 + bedrooms * 300),
+        floorPlan: floorPlanMap[bedrooms],
+        amenities: selectedAmenities,
       };
 
       const createdUnit = await storage.createUnit(unit);
