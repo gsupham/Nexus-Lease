@@ -33,12 +33,20 @@ Preferred communication style: Simple, everyday language.
 - **Connection**: node-postgres (pg) pool
 
 ### Core Data Models
+
+**Supply Side:**
 - **Properties**: Multi-family buildings with timezone awareness
-- **Units**: Individual rental units with vacancy status (Vacant/Occupied/Notice)
-- **Agents**: Leasing agents linked to properties
+- **Units**: Individual rental units with vacancy status (Vacant/Occupied/Notice), profile details (bedrooms, bathrooms, sqft, amenities)
+- **Agents**: Leasing agents linked to properties, can be assigned to units
 - **Availability Cache**: Time slots with status (AVAILABLE, SOFT_LOCK, BOOKED, PMS_BLOCKED)
-- **Active Negotiations**: Pending "soft locks" to prevent double-booking
-- **Lead Conversations**: State machine tracking (INQUIRY → OFFERING → CONFIRMED)
+- **Active Negotiations**: Pending "soft locks" to prevent double-booking (10-min TTL)
+
+**Demand Side:**
+- **Lead Conversations**: State machine tracking (INQUIRY → OFFERING → SOFT_LOCKED → CONFIRMED_PENDING_PMS → CONFIRMED)
+  - Sources: SMS, PHONE, APARTMENTS_COM, FACEBOOK, ZILLOW, WALK_IN, OTHER
+  - Includes prospect contact info (name, phone, email)
+  - Links to activeUnitId and assignedAgentId
+- **Messages**: Full conversation history with direction (INBOUND/OUTBOUND) and sender type (PROSPECT/AI/AGENT)
 
 ### Key Design Patterns
 - **Adapter Pattern**: PMS interactions go through `PMSAdapter` interface. Currently uses `MockPMSProvider`, designed for future integrations (e.g., Yardi)
@@ -51,7 +59,7 @@ Preferred communication style: Simple, everyday language.
 client/          # React frontend
   src/
     components/  # UI components (shadcn/ui)
-    pages/       # Route components
+    pages/       # Route components (dashboard, leads, calendar, properties, agents, unit-detail)
     hooks/       # Custom React hooks
     lib/         # Utilities and query client
 server/          # Express backend
@@ -61,6 +69,9 @@ server/          # Express backend
 shared/          # Shared TypeScript types and schema
   schema.ts      # Drizzle schema definitions
 ```
+
+### Navigation Structure
+Dashboard → Leads → Calendar → Properties → Agents (collapsible sidebar)
 
 ## External Dependencies
 
