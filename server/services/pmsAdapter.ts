@@ -1,0 +1,142 @@
+export interface PMSAppointment {
+  unitId: string;
+  startTimeUtc: Date;
+  endTimeUtc: Date;
+  prospectName?: string;
+  prospectPhone?: string;
+  notes?: string;
+}
+
+export interface PMSAdapter {
+  name: string;
+  pushAppointment(appointment: PMSAppointment): Promise<boolean>;
+  fetchBlockedSlots(unitId: string, startDate: Date, endDate: Date): Promise<PMSAppointment[]>;
+}
+
+export class MockPMSProvider implements PMSAdapter {
+  name = "MockPMS";
+  private appointments: Map<string, PMSAppointment[]> = new Map();
+
+  async pushAppointment(appointment: PMSAppointment): Promise<boolean> {
+    console.log(`[MockPMS] 📤 Pushing appointment to PMS:`, {
+      unitId: appointment.unitId,
+      startTime: appointment.startTimeUtc.toISOString(),
+      prospectName: appointment.prospectName,
+    });
+
+    if (Math.random() > 0.95) {
+      console.log(`[MockPMS] ❌ Simulated failure (5% chance)`);
+      return false;
+    }
+
+    const unitAppointments = this.appointments.get(appointment.unitId) || [];
+    unitAppointments.push(appointment);
+    this.appointments.set(appointment.unitId, unitAppointments);
+
+    console.log(`[MockPMS] ✅ Appointment successfully written to PMS`);
+    return true;
+  }
+
+  async fetchBlockedSlots(unitId: string, startDate: Date, endDate: Date): Promise<PMSAppointment[]> {
+    const unitAppointments = this.appointments.get(unitId) || [];
+    return unitAppointments.filter(
+      appt =>
+        appt.startTimeUtc >= startDate &&
+        appt.endTimeUtc <= endDate
+    );
+  }
+}
+
+export interface WriteBackQueueItem {
+  id: string;
+  prospectId: string;
+  unitId: string;
+  appointment: PMSAppointment;
+  attempts: number;
+  maxAttempts: number;
+  createdAt: Date;
+  lastAttemptAt?: Date;
+}
+
+export class WriteBackQueue {
+  private queue: Map<string, WriteBackQueueItem> = new Map();
+  private adapter: PMSAdapter;
+  private processing = false;
+
+  constructor(adapter: PMSAdapter) {
+    this.adapter = adapter;
+  }
+
+  enqueue(prospectId: string, unitId: string, appointment: PMSAppointment): string {
+    const id = `wbq_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    const item: WriteBackQueueItem = {
+      id,
+      prospectId,
+      unitId,
+      appointment,
+      attempts: 0,
+      maxAttempts: 3,
+      createdAt: new Date(),
+    };
+
+    this.queue.set(id, item);
+    console.log(`[WriteBackQueue] 📝 Enqueued appointment for prospect ${prospectId}`);
+    
+    if (!this.processing) {
+      this.processQueue();
+    }
+
+    return id;
+  }
+
+  async processQueue() {
+    if (this.processing) return;
+    this.processing = true;
+
+    console.log(`[WriteBackQueue] ⚙️  Processing ${this.queue.size} items...`);
+
+    for (const [id, item] of this.queue.entries()) {
+      if (item.attempts >= item.maxAttempts) {
+        console.log(`[WriteBackQueue] ⛔ Max attempts reached for ${id}, removing from queue`);
+        this.queue.delete(id);
+        continue;
+      }
+
+      item.attempts++;
+      item.lastAttemptAt = new Date();
+
+      try {
+        const success = await this.adapter.pushAppointment(item.appointment);
+        if (success) {
+          console.log(`[WriteBackQueue] ✅ Successfully pushed ${id} to ${this.adapter.name}`);
+          this.queue.delete(id);
+        } else {
+          console.log(`[WriteBackQueue] ⚠️  Push failed for ${id}, attempt ${item.attempts}/${item.maxAttempts}`);
+        }
+      } catch (error) {
+        console.error(`[WriteBackQueue] ❌ Error processing ${id}:`, error);
+      }
+    }
+
+    this.processing = false;
+    console.log(`[WriteBackQueue] ✓ Queue processing complete. ${this.queue.size} items remaining.`);
+  }
+
+  getQueueStatus() {
+    return {
+      size: this.queue.size,
+      items: Array.from(this.queue.values()).map(item => ({
+        id: item.id,
+        prospectId: item.prospectId,
+        unitId: item.unitId,
+        attempts: item.attempts,
+        maxAttempts: item.maxAttempts,
+        createdAt: item.createdAt,
+        lastAttemptAt: item.lastAttemptAt,
+      })),
+    };
+  }
+}
+
+export const pmsAdapter = new MockPMSProvider();
+export const writeBackQueue = new WriteBackQueue(pmsAdapter);
