@@ -58,6 +58,18 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/units/:id", async (req, res) => {
+    try {
+      const unit = await storage.getUnit(req.params.id);
+      if (!unit) {
+        return res.status(404).json({ error: "Unit not found" });
+      }
+      res.json(unit);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.get("/api/agents", async (req, res) => {
     try {
       const propertyId = req.query.propertyId as string | undefined;

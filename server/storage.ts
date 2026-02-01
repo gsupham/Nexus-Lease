@@ -37,12 +37,14 @@ export interface IStorage {
   createAvailabilityEntry(entry: InsertAvailabilityCache): Promise<AvailabilityCache>;
   getAvailabilityForUnit(unitId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]>;
   expireSoftLocks(): Promise<void>;
-  deleteAvailabilityEntry(id: string): Promise<void>;
+  deleteAvailabilityEntry(id: string): Promise<boolean>;
   
   createActiveNegotiation(negotiation: InsertActiveNegotiation): Promise<ActiveNegotiation>;
   getActiveNegotiations(unitId?: string): Promise<ActiveNegotiation[]>;
+  getActiveNegotiationById(id: string): Promise<ActiveNegotiation | undefined>;
   expireActiveNegotiations(): Promise<void>;
-  deleteActiveNegotiation(id: string): Promise<void>;
+  deleteActiveNegotiation(id: string): Promise<boolean>;
+  deleteAvailabilityBySoftLockSource(unitId: string, startTimeUtc: Date, source: string): Promise<boolean>;
   
   createOrUpdateLeadConversation(conversation: InsertLeadConversation): Promise<LeadConversation>;
   getLeadConversation(prospectId: string): Promise<LeadConversation | undefined>;
@@ -128,8 +130,9 @@ export class DbStorage implements IStorage {
       );
   }
 
-  async deleteAvailabilityEntry(id: string): Promise<void> {
-    await db.delete(availabilityCache).where(eq(availabilityCache.id, id));
+  async deleteAvailabilityEntry(id: string): Promise<boolean> {
+    const result = await db.delete(availabilityCache).where(eq(availabilityCache.id, id)).returning();
+    return result.length > 0;
   }
 
   async createActiveNegotiation(negotiation: InsertActiveNegotiation): Promise<ActiveNegotiation> {
@@ -150,8 +153,28 @@ export class DbStorage implements IStorage {
       .where(lte(activeNegotiations.expiresAtUtc, sql`NOW()`));
   }
 
-  async deleteActiveNegotiation(id: string): Promise<void> {
-    await db.delete(activeNegotiations).where(eq(activeNegotiations.id, id));
+  async deleteActiveNegotiation(id: string): Promise<boolean> {
+    const result = await db.delete(activeNegotiations).where(eq(activeNegotiations.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async getActiveNegotiationById(id: string): Promise<ActiveNegotiation | undefined> {
+    const [result] = await db.select().from(activeNegotiations).where(eq(activeNegotiations.id, id));
+    return result;
+  }
+
+  async deleteAvailabilityBySoftLockSource(unitId: string, startTimeUtc: Date, source: string): Promise<boolean> {
+    const result = await db
+      .delete(availabilityCache)
+      .where(
+        and(
+          eq(availabilityCache.unitId, unitId),
+          eq(availabilityCache.startTimeUtc, startTimeUtc),
+          eq(availabilityCache.source, source)
+        )
+      )
+      .returning();
+    return result.length > 0;
   }
 
   async createOrUpdateLeadConversation(conversation: InsertLeadConversation): Promise<LeadConversation> {

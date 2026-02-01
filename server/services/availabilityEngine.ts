@@ -112,9 +112,26 @@ export class AvailabilityEngine {
 
   async breakSoftLock(lockId: string): Promise<boolean> {
     try {
-      await storage.deleteActiveNegotiation(lockId);
-      console.log(`🔓 Soft lock ${lockId} manually broken`);
-      return true;
+      const negotiation = await storage.getActiveNegotiationById(lockId);
+      if (negotiation) {
+        await storage.deleteActiveNegotiation(lockId);
+        await storage.deleteAvailabilityBySoftLockSource(
+          negotiation.unitId,
+          negotiation.startTimeUtc,
+          `NEGOTIATION:${negotiation.prospectId}`
+        );
+        console.log(`🔓 Soft lock (negotiation) ${lockId} and paired availability entry manually broken`);
+        return true;
+      }
+
+      const availDeleted = await storage.deleteAvailabilityEntry(lockId);
+      if (availDeleted) {
+        console.log(`🔓 Soft lock (availability) ${lockId} manually broken`);
+        return true;
+      }
+
+      console.log(`🔓 No lock found with id ${lockId}`);
+      return false;
     } catch (error) {
       console.error(`Failed to break soft lock ${lockId}:`, error);
       return false;

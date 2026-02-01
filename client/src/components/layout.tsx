@@ -1,0 +1,90 @@
+import { Link, useLocation } from "wouter";
+import { cn } from "@/lib/utils";
+import { Building2, Calendar, LayoutDashboard, Settings, Zap } from "lucide-react";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarInset,
+} from "@/components/ui/sidebar";
+
+interface LayoutProps {
+  children: React.ReactNode;
+}
+
+const navItems = [
+  { href: "/", icon: LayoutDashboard, label: "Dashboard" },
+  { href: "/properties", icon: Building2, label: "Properties" },
+  { href: "/calendar", icon: Calendar, label: "Calendar" },
+];
+
+export function Layout({ children }: LayoutProps) {
+  const [location] = useLocation();
+
+  return (
+    <SidebarProvider defaultOpen={true}>
+      <Sidebar variant="sidebar" collapsible="icon">
+        <SidebarHeader className="border-b border-sidebar-border pb-4">
+          <Link href="/">
+            <div className="flex items-center gap-2 px-2 cursor-pointer">
+              <div className="h-8 w-8 rounded-md bg-primary flex items-center justify-center">
+                <Zap className="h-5 w-5 text-primary-foreground" />
+              </div>
+              <div className="group-data-[collapsible=icon]:hidden">
+                <h1 className="text-lg font-bold text-primary tracking-tight font-[var(--font-display)]">NEXUS</h1>
+                <p className="text-[10px] text-muted-foreground -mt-1">LEASE</p>
+              </div>
+            </div>
+          </Link>
+        </SidebarHeader>
+
+        <SidebarContent>
+          <SidebarGroup>
+            <SidebarGroupLabel>Navigation</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {navItems.map((item) => {
+                  const isActive = location === item.href || 
+                    (item.href !== "/" && location.startsWith(item.href));
+                  return (
+                    <SidebarMenuItem key={item.href}>
+                      <SidebarMenuButton asChild isActive={isActive} tooltip={item.label}>
+                        <Link href={item.href} data-testid={`nav-${item.label.toLowerCase()}`}>
+                          <item.icon className="h-4 w-4" />
+                          <span>{item.label}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </SidebarContent>
+
+        <SidebarFooter className="border-t border-sidebar-border pt-4">
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton tooltip="Settings">
+                <Settings className="h-4 w-4" />
+                <span>Settings</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+      </Sidebar>
+
+      <SidebarInset>
+        {children}
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}

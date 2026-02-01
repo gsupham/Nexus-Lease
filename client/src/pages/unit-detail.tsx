@@ -1,0 +1,482 @@
+import { useState, useEffect } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link, useParams } from "wouter";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ArrowLeft, Calendar, Clock, Lock, Unlock, Plus } from "lucide-react";
+import { format, addDays, startOfDay, addHours } from "date-fns";
+import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+interface Unit {
+  id: string;
+  propertyId: string;
+  unitNumber: string;
+  status: "Vacant" | "Occupied" | "Notice";
+  currentRent: number | null;
+}
+
+interface Property {
+  id: string;
+  name: string;
+  address: string;
+  timezone: string;
+}
+
+interface AvailabilityEntry {
+  id: string;
+  unitId: string;
+  startTimeUtc: string;
+  endTimeUtc: string;
+  status: "AVAILABLE" | "SOFT_LOCK" | "BOOKED" | "PMS_BLOCKED";
+  source: string;
+  expiresAtUtc: string | null;
+}
+
+interface ActiveNegotiation {
+  id: string;
+  prospectId: string;
+  unitId: string;
+  startTimeUtc: string;
+  expiresAtUtc: string;
+  status: string;
+}
+
+function useCountdown(targetDate: Date | null) {
+  const [remaining, setRemaining] = useState({ minutes: 0, seconds: 0, expired: true });
+
+  useEffect(() => {
+    if (!targetDate) {
+      setRemaining({ minutes: 0, seconds: 0, expired: true });
+      return;
+    }
+
+    const update = () => {
+      const now = Date.now();
+      const diff = targetDate.getTime() - now;
+      if (diff <= 0) {
+        setRemaining({ minutes: 0, seconds: 0, expired: true });
+      } else {
+        setRemaining({
+          minutes: Math.floor(diff / 60000),
+          seconds: Math.floor((diff % 60000) / 1000),
+          expired: false,
+        });
+      }
+    };
+
+    update();
+    const interval = setInterval(update, 1000);
+    return () => clearInterval(interval);
+  }, [targetDate]);
+
+  return remaining;
+}
+
+function CountdownBadge({ expiresAt }: { expiresAt: string }) {
+  const { minutes, seconds, expired } = useCountdown(new Date(expiresAt));
+  
+  if (expired) return null;
+  
+  return (
+    <Badge variant="outline" className="font-mono text-xs">
+      <Clock className="h-3 w-3 mr-1" />
+      {minutes}:{seconds.toString().padStart(2, "0")}
+    </Badge>
+  );
+}
+
+function SlotCountdown({ expiresAt, onBreak, testId }: { expiresAt: string; onBreak?: () => void; testId: string }) {
+  const { minutes, seconds, expired } = useCountdown(new Date(expiresAt));
+  
+  if (expired) return null;
+  
+  return (
+    <div className="flex flex-col items-center justify-center w-full h-full">
+      <span className="text-[10px] font-mono text-accent-foreground font-bold">
+        {minutes}:{seconds.toString().padStart(2, "0")}
+      </span>
+      {onBreak && (
+        <button
+          onClick={(e) => { e.stopPropagation(); onBreak(); }}
+          className="opacity-0 group-hover:opacity-100 transition-opacity mt-0.5"
+          title="Break soft lock"
+          data-testid={testId}
+        >
+          <Unlock className="h-3 w-3 text-destructive" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export default function UnitDetail() {
+  const { id } = useParams<{ id: string }>();
+  const queryClient = useQueryClient();
+  const [selectedDate] = useState(new Date());
+  const [blockDialogOpen, setBlockDialogOpen] = useState(false);
+  const [blockReason, setBlockReason] = useState("");
+  const [blockStartTime, setBlockStartTime] = useState("");
+  const [blockEndTime, setBlockEndTime] = useState("");
+
+  const { data: unit, isLoading: unitLoading } = useQuery<Unit>({
+    queryKey: ["unit", id],
+    queryFn: async () => {
+      const res = await fetch(`/api/units/${id}`);
+      if (!res.ok) throw new Error("Failed to fetch unit");
+      return res.json();
+    },
+    enabled: !!id,
+  });
+
+  const { data: property } = useQuery<Property>({
+    queryKey: ["property", unit?.propertyId],
+    queryFn: async () => {
+      const res = await fetch(`/api/properties/${unit?.propertyId}`);
+      if (!res.ok) throw new Error("Failed to fetch property");
+      return res.json();
+    },
+    enabled: !!unit?.propertyId,
+  });
+
+  const { data: calendarData, refetch: refetchCalendar } = useQuery<{
+    availability: AvailabilityEntry[];
+    negotiations: ActiveNegotiation[];
+  }>({
+    queryKey: ["calendar", id, selectedDate.toISOString()],
+    queryFn: async () => {
+      const startTime = startOfDay(selectedDate).toISOString();
+      const endTime = addDays(startOfDay(selectedDate), 14).toISOString();
+      const res = await fetch(`/api/calendar/${id}?startTime=${startTime}&endTime=${endTime}`);
+      if (!res.ok) throw new Error("Failed to fetch calendar");
+      return res.json();
+    },
+    enabled: !!id,
+    refetchInterval: 5000,
+  });
+
+  const breakLockMutation = useMutation({
+    mutationFn: async (lockId: string) => {
+      const res = await fetch(`/api/availability/soft-lock/${lockId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed to break lock");
+      return res.json();
+    },
+    onSuccess: () => {
+      refetchCalendar();
+      queryClient.invalidateQueries({ queryKey: ["activeNegotiations"] });
+      toast.success("Soft lock broken successfully");
+    },
+  });
+
+  const createBlockMutation = useMutation({
+    mutationFn: async (data: { unitId: string; startTimeUtc: string; endTimeUtc: string; reason: string }) => {
+      const res = await fetch("/api/admin/manual-block", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) throw new Error("Failed to create block");
+      return res.json();
+    },
+    onSuccess: () => {
+      refetchCalendar();
+      setBlockDialogOpen(false);
+      setBlockReason("");
+      setBlockStartTime("");
+      setBlockEndTime("");
+      toast.success("Manual block created");
+    },
+  });
+
+  if (unitLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full mx-auto mb-4"></div>
+          <p className="text-muted-foreground">Loading unit...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!unit) {
+    return (
+      <div className="p-8">
+        <p className="text-muted-foreground">Unit not found.</p>
+      </div>
+    );
+  }
+
+  const days = Array.from({ length: 14 }, (_, i) => addDays(startOfDay(selectedDate), i));
+  const hours = Array.from({ length: 10 }, (_, i) => i + 8);
+
+  const getSlotStatus = (day: Date, hour: number) => {
+    const slotStart = addHours(startOfDay(day), hour);
+    const slotEnd = addHours(slotStart, 1);
+
+    const negotiation = calendarData?.negotiations?.find(n => {
+      const nStart = new Date(n.startTimeUtc);
+      const nEnd = addHours(nStart, 1);
+      return slotStart < nEnd && slotEnd > nStart && new Date(n.expiresAtUtc) > new Date();
+    });
+
+    if (negotiation) {
+      return { 
+        status: "SOFT_LOCK" as const, 
+        lockId: negotiation.id,
+        expiresAt: negotiation.expiresAtUtc,
+        prospectId: negotiation.prospectId,
+      };
+    }
+
+    const availability = calendarData?.availability?.find(a => {
+      const aStart = new Date(a.startTimeUtc);
+      const aEnd = new Date(a.endTimeUtc);
+      return slotStart < aEnd && slotEnd > aStart;
+    });
+
+    if (availability) {
+      if (availability.status === "SOFT_LOCK") {
+        return { 
+          status: "SOFT_LOCK" as const, 
+          lockId: availability.id,
+          expiresAt: availability.expiresAtUtc,
+          prospectId: null,
+        };
+      }
+      return { status: availability.status, lockId: null, expiresAt: null, prospectId: null };
+    }
+
+    return { status: "AVAILABLE" as const, lockId: null, expiresAt: null, prospectId: null };
+  };
+
+  return (
+    <div className="p-8">
+      <div className="mb-6">
+        {property && (
+          <Link href={`/properties/${property.id}`}>
+            <Button variant="ghost" size="sm" className="mb-4" data-testid="button-back">
+              <ArrowLeft className="mr-2 h-4 w-4" />
+              Back to {property.name}
+            </Button>
+          </Link>
+        )}
+
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold mb-2" data-testid="text-unit-number">
+              Unit {unit.unitNumber}
+            </h1>
+            <div className="flex items-center gap-3">
+              <Badge 
+                variant={unit.status === "Vacant" ? "default" : "secondary"}
+                className={unit.status === "Vacant" ? "bg-chart-3 hover:bg-chart-3" : ""}
+              >
+                {unit.status}
+              </Badge>
+              {unit.currentRent && (
+                <span className="text-muted-foreground">${unit.currentRent}/month</span>
+              )}
+            </div>
+          </div>
+
+          <Dialog open={blockDialogOpen} onOpenChange={setBlockDialogOpen}>
+            <DialogTrigger asChild>
+              <Button data-testid="button-add-block">
+                <Plus className="mr-2 h-4 w-4" />
+                Add Manual Block
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Create Manual Block</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4 pt-4">
+                <div>
+                  <Label>Start Time</Label>
+                  <Input
+                    type="datetime-local"
+                    value={blockStartTime}
+                    onChange={(e) => setBlockStartTime(e.target.value)}
+                    data-testid="input-block-start"
+                  />
+                </div>
+                <div>
+                  <Label>End Time</Label>
+                  <Input
+                    type="datetime-local"
+                    value={blockEndTime}
+                    onChange={(e) => setBlockEndTime(e.target.value)}
+                    data-testid="input-block-end"
+                  />
+                </div>
+                <div>
+                  <Label>Reason</Label>
+                  <Input
+                    value={blockReason}
+                    onChange={(e) => setBlockReason(e.target.value)}
+                    placeholder="Maintenance, inspection, etc."
+                    data-testid="input-block-reason"
+                  />
+                </div>
+                <Button
+                  className="w-full"
+                  onClick={() => {
+                    if (!blockStartTime || !blockEndTime || !blockReason) {
+                      toast.error("Please fill all fields");
+                      return;
+                    }
+                    createBlockMutation.mutate({
+                      unitId: unit.id,
+                      startTimeUtc: new Date(blockStartTime).toISOString(),
+                      endTimeUtc: new Date(blockEndTime).toISOString(),
+                      reason: blockReason,
+                    });
+                  }}
+                  disabled={createBlockMutation.isPending}
+                  data-testid="button-create-block"
+                >
+                  {createBlockMutation.isPending ? "Creating..." : "Create Block"}
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        </div>
+      </div>
+
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Calendar className="h-5 w-5" />
+            Availability Calendar
+          </CardTitle>
+          <div className="flex gap-4 mt-2 flex-wrap">
+            <div className="flex items-center gap-2 text-sm">
+              <div className="h-3 w-3 rounded bg-chart-3"></div>
+              <span className="text-muted-foreground">Available</span>
+            </div>
+            <div className="flex items-center gap-2 text-sm">
+              <div className="h-3 w-3 rounded bg-accent opacity-60" style={{ backgroundImage: "repeating-linear-gradient(45deg, transparent, transparent 2px, rgba(0,0,0,0.3) 2px, rgba(0,0,0,0.3) 4px)" }}></div>
+              <span className="text-muted-foreground">Soft Lock (Negotiating)</span>
+            </div>
+            <div className="flex items-center gap-2 text-sm">
+              <div className="h-3 w-3 rounded bg-primary"></div>
+              <span className="text-muted-foreground">Booked</span>
+            </div>
+            <div className="flex items-center gap-2 text-sm">
+              <div className="h-3 w-3 rounded bg-destructive"></div>
+              <span className="text-muted-foreground">PMS Blocked</span>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <div className="min-w-[900px]">
+              <div className="grid grid-cols-[60px_repeat(14,1fr)] gap-1 mb-2">
+                <div></div>
+                {days.map((day, i) => (
+                  <div key={i} className="text-center text-xs text-muted-foreground">
+                    <div className="font-semibold">{format(day, "EEE")}</div>
+                    <div>{format(day, "MMM d")}</div>
+                  </div>
+                ))}
+              </div>
+
+              {hours.map((hour) => (
+                <div key={hour} className="grid grid-cols-[60px_repeat(14,1fr)] gap-1 mb-1">
+                  <div className="text-xs text-muted-foreground text-right pr-2 pt-1">
+                    {hour}:00
+                  </div>
+                  {days.map((day, dayIdx) => {
+                    const slot = getSlotStatus(day, hour);
+                    return (
+                      <div
+                        key={dayIdx}
+                        className={`h-8 rounded cursor-pointer transition-all flex items-center justify-center group relative ${
+                          slot.status === "AVAILABLE" ? "bg-chart-3/20 hover:bg-chart-3/40" :
+                          slot.status === "SOFT_LOCK" ? "bg-accent/40" :
+                          slot.status === "BOOKED" ? "bg-primary/60" :
+                          "bg-destructive/60"
+                        }`}
+                        style={slot.status === "SOFT_LOCK" ? {
+                          backgroundImage: "repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(0,0,0,0.15) 3px, rgba(0,0,0,0.15) 6px)"
+                        } : {}}
+                        data-testid={`slot-${format(day, "yyyy-MM-dd")}-${hour}`}
+                      >
+                        {slot.status === "SOFT_LOCK" && slot.expiresAt && (
+                          <SlotCountdown 
+                            expiresAt={slot.expiresAt} 
+                            onBreak={slot.lockId ? () => breakLockMutation.mutate(slot.lockId!) : undefined}
+                            testId={`button-break-slot-lock-${format(day, "yyyy-MM-dd")}-${hour}`}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {calendarData?.negotiations && calendarData.negotiations.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Lock className="h-5 w-5" />
+              Active Negotiations
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {calendarData.negotiations.map((nego) => {
+                const expiresAt = new Date(nego.expiresAtUtc);
+                const isExpired = expiresAt < new Date();
+
+                return (
+                  <div
+                    key={nego.id}
+                    className={`flex items-center justify-between p-3 rounded-lg border ${
+                      isExpired ? "border-muted opacity-50" : "border-accent/50 bg-accent/10"
+                    }`}
+                    data-testid={`negotiation-${nego.id}`}
+                  >
+                    <div>
+                      <p className="font-medium">{nego.prospectId}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {format(new Date(nego.startTimeUtc), "MMM d, yyyy h:mm a")}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {!isExpired && <CountdownBadge expiresAt={nego.expiresAtUtc} />}
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => breakLockMutation.mutate(nego.id)}
+                        disabled={breakLockMutation.isPending}
+                        data-testid={`button-break-lock-${nego.id}`}
+                      >
+                        <Unlock className="h-4 w-4 mr-1" />
+                        Break Lock
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
