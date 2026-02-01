@@ -1,0 +1,48 @@
+Role: Senior Full-Stack Architect & Lead Engineer. Project: "Nexus-Lease" – An AI-driven Scheduling Data Bus for Multi-Family Real Estate. Objective: Build a Node.js/TypeScript backend and a React/Next.js frontend that manages apartment showing schedules using an AI "Coordinator."
+
+1. The Architectural Mandate: "The Data Bus"
+The system must act as a Shadow System of Record.
+
+Ingestion: Data comes from a normalized Internal_Schema.
+
+The Cache: All active "intent" (pending texts) must be stored in a local active_negotiations table to prevent double-booking before the PMS is even aware of the lead.
+
+The Write-Back: Confirmed bookings must be queued for a push_to_pms action.
+
+2. Core Data Models (The "Anti-Corner" Schema)
+Properties: UUID, name, address, timezone.
+
+Units: UUID, property_id, unit_number, status (Vacant/Occupied/Notice), current_rent.
+
+Agents: UUID, name, email, property_id_link, calendar_uri.
+
+Availability_Cache: unit_id, start_time, end_time, status (AVAILABLE, SOFT_LOCK, BOOKED, PMS_BLOCKED).
+
+Lead_Conversations: prospect_id, last_message, current_state (INQUIRY, OFFERING, CONFIRMED).
+
+3. Functional Requirements
+The AI Coordinator: Use an LLM (GPT-4o) to handle SMS-style interactions. The AI must call a tool/function check_availability(unit_id) and request_soft_lock(unit_id, slot) before offering a time.
+
+The Admin/Leasing Dashboard: * List View: All properties with vacancy counts.
+
+Calendar View: A "Layered Calendar" showing PMS-synced appointments (Solid) vs. AI-Negotiated "Soft Locks" (Hashed/Transparent).
+
+Editability: Admins must be able to manually break a "Soft Lock" or manually add a "PMS_BLOCK."
+
+The Conflict Logic: Implement a 10-minute Soft-Lock. If a prospect is offered 10:00 AM, that slot is invisible to other inquiries until the prospect declines or the TTL (Time-To-Live) expires.
+
+4. Mock Data Generator (The "Stunt Double")
+Create a MockDataService that populates the database with:
+
+5 Properties.
+
+20 Units per property (random mix of Vacant/Occupied).
+
+A "Jitter" script that simulates new inbound leads (SMS) and random PMS updates (Simulating a human booking a slot outside of our app).
+
+5. Technical Constraints (No "Dumb" Shortcuts)
+Adapter Pattern: All PMS interactions must go through a PMSAdapter interface. Today, use the MockPMSProvider. Tomorrow, we will add YardiProvider.
+
+Timezone Awareness: All timestamps must be stored in UTC and converted at the UI/SMS layer based on the Property’s local timezone.
+
+State Machine: Do not use open-ended AI prompts. Use a strict State Machine for the conversation (e.g., the AI cannot move to CONFIRMED until the write_back_success flag is returned).
