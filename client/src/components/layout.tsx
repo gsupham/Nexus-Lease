@@ -22,9 +22,9 @@ interface LayoutProps {
 
 const navItems = [
   { href: "/", icon: LayoutDashboard, label: "Dashboard" },
+  { href: "/calendar", icon: Calendar, label: "Calendar" },
   { href: "/properties", icon: Building2, label: "Properties" },
   { href: "/agents", icon: Users, label: "Agents" },
-  { href: "/calendar", icon: Calendar, label: "Calendar" },
 ];
 
 export function Layout({ children }: LayoutProps) {
