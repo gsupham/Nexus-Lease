@@ -321,7 +321,7 @@ export default function UnitDetail() {
             <h1 className="text-3xl font-bold mb-2" data-testid="text-unit-number">
               Unit {unit.unitNumber}
             </h1>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 mb-2">
               <Badge 
                 variant={unit.status === "Vacant" ? "default" : "secondary"}
                 className={unit.status === "Vacant" ? "bg-chart-3 hover:bg-chart-3" : ""}
@@ -332,6 +332,9 @@ export default function UnitDetail() {
                 <span className="text-muted-foreground">${unit.currentRent}/month</span>
               )}
             </div>
+            {property && (
+              <p className="text-sm text-muted-foreground" data-testid="unit-address">{property.address}</p>
+            )}
           </div>
 
           <Dialog open={blockDialogOpen} onOpenChange={setBlockDialogOpen}>
@@ -439,7 +442,7 @@ export default function UnitDetail() {
             )}
           </div>
           {unit.amenities && unit.amenities.length > 0 && (
-            <div data-testid="unit-amenities">
+            <div data-testid="unit-amenities" className="mb-4">
               <p className="text-sm text-muted-foreground mb-2">Amenities</p>
               <div className="flex flex-wrap gap-2">
                 {unit.amenities.map((amenity, idx) => (
@@ -448,6 +451,27 @@ export default function UnitDetail() {
               </div>
             </div>
           )}
+          
+          <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50" data-testid="unit-agent">
+            <User className="h-5 w-5 text-primary" />
+            <div className="flex-1">
+              <p className="text-sm text-muted-foreground mb-1">Assigned Agent</p>
+              <Select
+                value={unit.assignedAgentId || "none"}
+                onValueChange={(value) => assignAgentMutation.mutate(value === "none" ? null : value)}
+              >
+                <SelectTrigger className="w-full" data-testid="select-agent">
+                  <SelectValue placeholder="Select an agent" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No agent assigned</SelectItem>
+                  {agents?.map((agent) => (
+                    <SelectItem key={agent.id} value={agent.id}>{agent.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
         </CardContent>
       </Card>
 
