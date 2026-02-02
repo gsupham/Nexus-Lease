@@ -6,7 +6,8 @@ import {
   type SoftLock, type InsertSoftLock,
   type LeadConversation, type InsertLeadConversation,
   type Message, type InsertMessage,
-  properties, units, agents, availabilityCache, softLocks, leadConversations, messages
+  type ActionLog, type InsertActionLog,
+  properties, units, agents, availabilityCache, softLocks, leadConversations, messages, actionLogs
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
@@ -56,6 +57,10 @@ export interface IStorage {
   
   createMessage(message: InsertMessage): Promise<Message>;
   getMessagesForConversation(conversationId: string): Promise<Message[]>;
+  
+  createActionLog(log: InsertActionLog): Promise<ActionLog>;
+  getActionLogs(filters?: { actorId?: string; action?: string; since?: Date }): Promise<ActionLog[]>;
+  getActionLogCount(action: string, actorId: string, since: Date): Promise<number>;
   
   getPropertyWithVacancyCounts(): Promise<Array<Property & { vacantCount: number; totalCount: number }>>;
   getLeadStats(): Promise<{ bySource: Record<string, number>; byState: Record<string, number>; total: number }>;
@@ -275,6 +280,45 @@ export class DbStorage implements IStorage {
       vacantCount: Number(row.vacantCount),
       totalCount: Number(row.totalCount),
     }));
+  }
+
+  async createActionLog(log: InsertActionLog): Promise<ActionLog> {
+    const [result] = await db.insert(actionLogs).values(log).returning();
+    return result;
+  }
+
+  async getActionLogs(filters?: { actorId?: string; action?: string; since?: Date }): Promise<ActionLog[]> {
+    const conditions = [];
+    
+    if (filters?.actorId) {
+      conditions.push(eq(actionLogs.actorId, filters.actorId));
+    }
+    if (filters?.action) {
+      conditions.push(eq(actionLogs.action, filters.action));
+    }
+    if (filters?.since) {
+      conditions.push(gte(actionLogs.createdAt, filters.since));
+    }
+    
+    if (conditions.length > 0) {
+      return await db.select().from(actionLogs).where(and(...conditions)).orderBy(desc(actionLogs.createdAt));
+    }
+    
+    return await db.select().from(actionLogs).orderBy(desc(actionLogs.createdAt)).limit(100);
+  }
+
+  async getActionLogCount(action: string, actorId: string, since: Date): Promise<number> {
+    const result = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(actionLogs)
+      .where(
+        and(
+          eq(actionLogs.action, action),
+          eq(actionLogs.actorId, actorId),
+          gte(actionLogs.createdAt, since)
+        )
+      );
+    return Number(result[0]?.count || 0);
   }
 }
 

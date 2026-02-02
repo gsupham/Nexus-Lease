@@ -12,6 +12,8 @@ export const conversationStateEnum = pgEnum("conversation_state", ["INQUIRY", "Q
 export const leadSourceEnum = pgEnum("lead_source", ["SMS", "PHONE", "APARTMENTS_COM", "FACEBOOK", "ZILLOW", "WALK_IN", "OTHER"]);
 export const messageDirectionEnum = pgEnum("message_direction", ["INBOUND", "OUTBOUND"]);
 export const pmsSyncStatusEnum = pgEnum("pms_sync_status", ["NOT_APPLICABLE", "PENDING", "SYNCED", "FAILED"]);
+export const agentRoleEnum = pgEnum("agent_role", ["ADMIN", "MANAGER", "AGENT"]);
+export const actorTypeEnum = pgEnum("actor_type", ["AI", "HUMAN"]);
 
 export const properties = pgTable("properties", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -43,6 +45,7 @@ export const agents = pgTable("agents", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   phone: text("phone"),
+  role: agentRoleEnum("role").notNull().default("AGENT"),
   propertyIdLink: varchar("property_id_link").references(() => properties.id, { onDelete: "set null" }),
   calendarUri: text("calendar_uri"),
   workSchedule: jsonb("work_schedule").$type<Record<string, { start: string; end: string; enabled: boolean }>>(),
@@ -132,6 +135,30 @@ export const insertMessageSchema = createInsertSchema(messages).omit({
   id: true,
   createdAt: true,
 });
+
+export const actionLogs = pgTable("action_logs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  action: text("action").notNull(),
+  actorType: actorTypeEnum("actor_type").notNull(),
+  actorId: varchar("actor_id"),
+  conversationId: varchar("conversation_id").references(() => leadConversations.id, { onDelete: "set null" }),
+  targetType: text("target_type"),
+  targetId: varchar("target_id"),
+  previousState: text("previous_state"),
+  newState: text("new_state"),
+  permitted: text("permitted").notNull().default("true"),
+  reason: text("reason"),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
+});
+
+export const insertActionLogSchema = createInsertSchema(actionLogs).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertActionLog = z.infer<typeof insertActionLogSchema>;
+export type ActionLog = typeof actionLogs.$inferSelect;
 
 export type InsertProperty = z.infer<typeof insertPropertySchema>;
 export type Property = typeof properties.$inferSelect;
