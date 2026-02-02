@@ -6,6 +6,8 @@ import { availabilityEngine } from "./features/scheduling/availabilityEngine";
 import { writeBackQueue } from "./features/scheduling/pmsAdapter";
 import { bookingService } from "./features/scheduling/bookingService";
 import { registerSmsRoutes } from "./features/conversations/smsRoutes";
+import { getHealthStatus } from "./features/monitoring/healthService";
+import { getAllMetrics } from "./features/monitoring/metricsService";
 import { z } from "zod";
 import { sendSuccess, sendNotFound, sendServerError, sendValidationError, sendError, validateBody, asyncHandler, formatZodErrors } from "./lib/apiHelpers";
 
@@ -236,6 +238,34 @@ export async function registerRoutes(
   app.get("/api/leads/:id/messages", asyncHandler(async (req, res) => {
     const messages = await storage.getMessagesForConversation(req.params.id);
     sendSuccess(res, messages);
+  }));
+
+  app.get("/api/health", asyncHandler(async (req, res) => {
+    const health = await getHealthStatus();
+    const statusCode = health.status === "healthy" ? 200 : health.status === "degraded" ? 200 : 503;
+    res.status(statusCode).json(health);
+  }));
+
+  app.get("/api/metrics", asyncHandler(async (req, res) => {
+    const metrics = await getAllMetrics();
+    sendSuccess(res, metrics);
+  }));
+
+  app.get("/api/admin/logs", asyncHandler(async (req, res) => {
+    const { actorId, action, since } = req.query;
+    const filters: { actorId?: string; action?: string; since?: Date } = {};
+    
+    if (actorId && typeof actorId === "string") filters.actorId = actorId;
+    if (action && typeof action === "string") filters.action = action;
+    if (since && typeof since === "string") filters.since = new Date(since);
+    
+    const logs = await storage.getActionLogs(filters);
+    sendSuccess(res, logs);
+  }));
+
+  app.get("/api/admin/queue", asyncHandler(async (req, res) => {
+    const queueStatus = writeBackQueue.getQueueStatus();
+    sendSuccess(res, queueStatus);
   }));
 
   return httpServer;

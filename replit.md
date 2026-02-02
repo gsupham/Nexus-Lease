@@ -149,3 +149,11 @@ Dashboard → Leads → Calendar → Properties → Agents (collapsible sidebar)
   - JSON serialization converts Date objects to strings
   - API responses include computed fields (e.g., vacantCount, totalCount)
 - Client interfaces are defined locally in page components
+
+### Monitoring & Observability
+- **Health Endpoint**: `GET /api/health` returns system health status (healthy/degraded/unhealthy), database latency, and PMS queue status
+- **Metrics Endpoint**: `GET /api/metrics` returns soft lock metrics, booking funnel, action statistics, and slot availability counts
+- **Action Logs**: `GET /api/admin/logs` returns filtered audit logs (supports `?actorId`, `?action`, `?since` query params)
+- **Queue Status**: `GET /api/admin/queue` returns write-back queue details
+- **Admin Dashboard**: `/admin` page displays real-time system health, metrics, booking funnel visualization, and action logs with filtering
+- **Monitoring Services**: Located in `server/features/monitoring/` (healthService.ts, metricsService.ts)

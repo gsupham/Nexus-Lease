@@ -40,12 +40,12 @@ export async function getHealthStatus(): Promise<HealthStatus> {
     return age > oldest ? age : oldest;
   }, 0);
 
-  if (queueStatus.size > 100) {
-    checks.pmsQueue = { status: "degraded", size: queueStatus.size, oldestItemAge: oldestItem };
-    if (overallStatus === "healthy") overallStatus = "degraded";
-  } else if (queueStatus.size > 500) {
+  if (queueStatus.size > 500) {
     checks.pmsQueue = { status: "unhealthy", size: queueStatus.size, oldestItemAge: oldestItem };
     overallStatus = "unhealthy";
+  } else if (queueStatus.size > 100) {
+    checks.pmsQueue = { status: "degraded", size: queueStatus.size, oldestItemAge: oldestItem };
+    if (overallStatus === "healthy") overallStatus = "degraded";
   } else {
     checks.pmsQueue = { status: "healthy", size: queueStatus.size, oldestItemAge: oldestItem };
   }

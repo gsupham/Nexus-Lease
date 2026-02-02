@@ -1,0 +1,437 @@
+import { useQuery } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useState } from "react";
+import { Activity, Database, CheckCircle, AlertTriangle, XCircle, Clock, TrendingUp, Users, Lock, Calendar } from "lucide-react";
+import { formatDistanceToNow } from "date-fns";
+
+interface HealthStatus {
+  status: "healthy" | "degraded" | "unhealthy";
+  timestamp: string;
+  uptime: number;
+  checks: {
+    database: { status: string; latencyMs?: number; error?: string };
+    pmsQueue: { status: string; size: number; oldestItemAge?: number };
+  };
+}
+
+interface SystemMetrics {
+  softLocks: {
+    activeLocks: number;
+    expiredLocksLast24h: number;
+    totalLocksLast24h: number;
+    conversionRate: number;
+  };
+  bookings: {
+    totalLeads: number;
+    leadsByState: Record<string, number>;
+    conversionFunnel: {
+      inquiry: number;
+      offering: number;
+      softLocked: number;
+      confirming: number;
+      synced: number;
+    };
+    overallConversionRate: number;
+  };
+  actions: {
+    totalActionsLast24h: number;
+    actionsByType: Record<string, number>;
+    deniedActionsLast24h: number;
+    topActors: { actorId: string; actorType: string; count: number }[];
+  };
+  slots: {
+    available: number;
+    booked: number;
+    pmsBlocked: number;
+    softLocked: number;
+  };
+}
+
+interface ActionLog {
+  id: string;
+  action: string;
+  actorType: string;
+  actorId: string;
+  conversationId: string | null;
+  targetType: string | null;
+  targetId: string | null;
+  previousState: string | null;
+  newState: string | null;
+  permitted: string;
+  reason: string | null;
+  metadata: unknown;
+  createdAt: string;
+}
+
+interface QueueStatus {
+  size: number;
+  items: {
+    id: string;
+    prospectId: string;
+    unitId: string;
+    attempts: number;
+    maxAttempts: number;
+    createdAt: string;
+    lastAttemptAt: string | null;
+  }[];
+}
+
+function StatusIcon({ status }: { status: string }) {
+  switch (status) {
+    case "healthy":
+      return <CheckCircle className="h-5 w-5 text-green-500" />;
+    case "degraded":
+      return <AlertTriangle className="h-5 w-5 text-yellow-500" />;
+    case "unhealthy":
+      return <XCircle className="h-5 w-5 text-red-500" />;
+    default:
+      return <Clock className="h-5 w-5 text-gray-400" />;
+  }
+}
+
+function formatUptime(seconds: number): string {
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
+  if (days > 0) return `${days}d ${hours}h ${mins}m`;
+  if (hours > 0) return `${hours}h ${mins}m`;
+  return `${mins}m`;
+}
+
+export default function AdminPage() {
+  const [actionFilter, setActionFilter] = useState<string>("all");
+
+  const { data: health, isLoading: healthLoading } = useQuery<HealthStatus>({
+    queryKey: ["health"],
+    queryFn: async () => {
+      const res = await fetch("/api/health");
+      return res.json();
+    },
+    refetchInterval: 10000,
+  });
+
+  const { data: metrics, isLoading: metricsLoading } = useQuery<SystemMetrics>({
+    queryKey: ["metrics"],
+    queryFn: async () => {
+      const res = await fetch("/api/metrics");
+      if (!res.ok) throw new Error("Failed to fetch metrics");
+      return res.json();
+    },
+    refetchInterval: 30000,
+  });
+
+  const { data: queue } = useQuery<QueueStatus>({
+    queryKey: ["adminQueue"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/queue");
+      if (!res.ok) throw new Error("Failed to fetch queue");
+      return res.json();
+    },
+    refetchInterval: 5000,
+  });
+
+  const { data: logs } = useQuery<ActionLog[]>({
+    queryKey: ["adminLogs", actionFilter],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (actionFilter !== "all") params.append("action", actionFilter);
+      const res = await fetch(`/api/admin/logs?${params}`);
+      if (!res.ok) throw new Error("Failed to fetch logs");
+      return res.json();
+    },
+    refetchInterval: 10000,
+  });
+
+  const actionTypes = logs
+    ? Array.from(new Set(logs.map(l => l.action))).sort()
+    : [];
+
+  return (
+    <div className="space-y-6" data-testid="admin-page">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">System Monitoring</h1>
+        {health && (
+          <Badge
+            variant={health.status === "healthy" ? "default" : health.status === "degraded" ? "secondary" : "destructive"}
+            className="text-sm"
+            data-testid="status-badge"
+          >
+            <StatusIcon status={health.status} />
+            <span className="ml-1 capitalize">{health.status}</span>
+          </Badge>
+        )}
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <Card data-testid="card-uptime">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Uptime</CardTitle>
+            <Activity className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold" data-testid="text-uptime">
+              {healthLoading ? "..." : health ? formatUptime(health.uptime) : "N/A"}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Server running time
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card data-testid="card-database">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Database</CardTitle>
+            <Database className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center gap-2">
+              <StatusIcon status={health?.checks.database.status || "unknown"} />
+              <span className="text-2xl font-bold" data-testid="text-db-latency">
+                {health?.checks.database.latencyMs || 0}ms
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Query latency
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card data-testid="card-queue">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">PMS Queue</CardTitle>
+            <Clock className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center gap-2">
+              <StatusIcon status={health?.checks.pmsQueue.status || "unknown"} />
+              <span className="text-2xl font-bold" data-testid="text-queue-size">
+                {queue?.size || 0}
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Pending sync items
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card data-testid="card-actions">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Actions (24h)</CardTitle>
+            <TrendingUp className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold" data-testid="text-actions-count">
+              {metricsLoading ? "..." : metrics?.actions.totalActionsLast24h || 0}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {metrics?.actions.deniedActionsLast24h || 0} denied
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-2">
+        <Card data-testid="card-softlocks">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Lock className="h-5 w-5" />
+              Soft Lock Metrics
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <p className="text-sm text-muted-foreground">Active Locks</p>
+                <p className="text-2xl font-bold" data-testid="text-active-locks">
+                  {metrics?.softLocks.activeLocks || 0}
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Total (24h)</p>
+                <p className="text-2xl font-bold" data-testid="text-total-locks">
+                  {metrics?.softLocks.totalLocksLast24h || 0}
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Expired (24h)</p>
+                <p className="text-2xl font-bold text-orange-500" data-testid="text-expired-locks">
+                  {metrics?.softLocks.expiredLocksLast24h || 0}
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Conversion Rate</p>
+                <p className="text-2xl font-bold text-green-500" data-testid="text-lock-conversion">
+                  {metrics?.softLocks.conversionRate || 0}%
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card data-testid="card-funnel">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Users className="h-5 w-5" />
+              Booking Funnel
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {[
+                { label: "Inquiry", value: metrics?.bookings.conversionFunnel.inquiry || 0, color: "bg-blue-500" },
+                { label: "Offering", value: metrics?.bookings.conversionFunnel.offering || 0, color: "bg-indigo-500" },
+                { label: "Soft Locked", value: metrics?.bookings.conversionFunnel.softLocked || 0, color: "bg-purple-500" },
+                { label: "Confirming", value: metrics?.bookings.conversionFunnel.confirming || 0, color: "bg-orange-500" },
+                { label: "Synced", value: metrics?.bookings.conversionFunnel.synced || 0, color: "bg-green-500" },
+              ].map(stage => (
+                <div key={stage.label} className="flex items-center gap-3">
+                  <div className={`w-3 h-3 rounded-full ${stage.color}`} />
+                  <span className="text-sm flex-1">{stage.label}</span>
+                  <span className="font-bold" data-testid={`text-funnel-${stage.label.toLowerCase().replace(" ", "-")}`}>
+                    {stage.value}
+                  </span>
+                </div>
+              ))}
+              <div className="pt-2 border-t">
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Overall Conversion</span>
+                  <span className="font-bold text-green-500" data-testid="text-overall-conversion">
+                    {metrics?.bookings.overallConversionRate || 0}%
+                  </span>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card data-testid="card-slots">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Calendar className="h-5 w-5" />
+            Availability Slots
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-4 gap-4 text-center">
+            <div>
+              <p className="text-3xl font-bold text-green-500" data-testid="text-slots-available">
+                {metrics?.slots.available || 0}
+              </p>
+              <p className="text-sm text-muted-foreground">Available</p>
+            </div>
+            <div>
+              <p className="text-3xl font-bold text-purple-500" data-testid="text-slots-softlocked">
+                {metrics?.slots.softLocked || 0}
+              </p>
+              <p className="text-sm text-muted-foreground">Soft Locked</p>
+            </div>
+            <div>
+              <p className="text-3xl font-bold text-blue-500" data-testid="text-slots-booked">
+                {metrics?.slots.booked || 0}
+              </p>
+              <p className="text-sm text-muted-foreground">Booked</p>
+            </div>
+            <div>
+              <p className="text-3xl font-bold text-gray-500" data-testid="text-slots-blocked">
+                {metrics?.slots.pmsBlocked || 0}
+              </p>
+              <p className="text-sm text-muted-foreground">PMS Blocked</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card data-testid="card-logs">
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle>Recent Action Logs</CardTitle>
+          <Select value={actionFilter} onValueChange={setActionFilter}>
+            <SelectTrigger className="w-48" data-testid="select-action-filter">
+              <SelectValue placeholder="Filter by action" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Actions</SelectItem>
+              {actionTypes.map(action => (
+                <SelectItem key={action} value={action}>{action}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-2 max-h-96 overflow-y-auto">
+            {logs?.length === 0 && (
+              <p className="text-center text-muted-foreground py-4">No action logs found</p>
+            )}
+            {logs?.slice(0, 50).map(log => (
+              <div
+                key={log.id}
+                className="flex items-start gap-3 p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
+                data-testid={`log-item-${log.id}`}
+              >
+                <Badge variant={log.permitted === "true" ? "default" : "destructive"} className="mt-0.5">
+                  {log.permitted === "true" ? "OK" : "DENIED"}
+                </Badge>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium">{log.action}</span>
+                    {log.previousState && log.newState && (
+                      <span className="text-xs text-muted-foreground">
+                        {log.previousState} → {log.newState}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-sm text-muted-foreground">
+                    {log.actorType}:{log.actorId.slice(0, 8)}...
+                    {log.targetType && ` → ${log.targetType}:${log.targetId?.slice(0, 8)}...`}
+                  </div>
+                  {log.reason && (
+                    <p className="text-xs text-muted-foreground mt-1">{log.reason}</p>
+                  )}
+                </div>
+                <span className="text-xs text-muted-foreground whitespace-nowrap">
+                  {formatDistanceToNow(new Date(log.createdAt), { addSuffix: true })}
+                </span>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {queue && queue.items.length > 0 && (
+        <Card data-testid="card-queue-items">
+          <CardHeader>
+            <CardTitle>Write-Back Queue Items</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {queue.items.map(item => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between p-3 rounded-lg border"
+                  data-testid={`queue-item-${item.id}`}
+                >
+                  <div>
+                    <p className="font-medium">Booking {item.id.slice(0, 8)}...</p>
+                    <p className="text-sm text-muted-foreground">
+                      Unit: {item.unitId.slice(0, 8)}... | Prospect: {item.prospectId.slice(0, 8)}...
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <Badge variant={item.attempts > 2 ? "destructive" : "secondary"}>
+                      Attempt {item.attempts}/{item.maxAttempts}
+                    </Badge>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
