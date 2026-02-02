@@ -1,11 +1,16 @@
 import OpenAI from "openai";
+import { executeWithPermission, getPermittedActionsForAI, type PermissionContext } from "./permissionService";
+import type { ConversationState } from "./actionRegistry";
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
   baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
 });
 
-const SYSTEM_PROMPT = `You are a friendly and professional AI leasing assistant for a multi-family property management company. Your job is to help prospective tenants schedule viewings for vacant apartments.
+const AI_ACTOR_ID = "ai-coordinator";
+
+function buildSystemPrompt(permittedActions: string[]): string {
+  return `You are a friendly and professional AI leasing assistant for a multi-family property management company. Your job is to help prospective tenants schedule viewings for vacant apartments.
 
 Your responsibilities:
 1. Greet prospects warmly and ask what they're looking for (bedrooms, budget, move-in date)
@@ -19,8 +24,14 @@ Guidelines:
 - If you don't have specific unit information, acknowledge and say you'll check availability
 - Never make up availability or pricing - only share what's provided in context
 - Always confirm details before finalizing appointments
+- If you cannot help with something, offer to connect them with a human agent
+
+PERMISSION BOUNDARIES:
+Based on the current conversation state, you are permitted to perform these actions: ${permittedActions.join(", ")}.
+If a request requires an action outside your permissions, politely explain that you'll connect them with a team member who can help.
 
 Current conversation context will be provided with each message.`;
+}
 
 interface ConversationContext {
   conversationId: string;
@@ -39,10 +50,29 @@ interface ConversationContext {
 }
 
 export async function generateAIResponse(context: ConversationContext): Promise<string> {
+  const permissionContext: PermissionContext = {
+    actorType: "AI",
+    actorId: AI_ACTOR_ID,
+    conversationId: context.conversationId,
+    conversationState: context.currentState as ConversationState,
+  };
+
+  const { permissionResult } = await executeWithPermission(
+    "SEND_MESSAGE",
+    permissionContext,
+    async () => {}
+  );
+
+  if (!permissionResult.permitted) {
+    console.warn(`[AI] Message blocked: ${permissionResult.reason}`);
+    return "I apologize, but I'm unable to continue this conversation right now. A team member will follow up with you shortly.";
+  }
+
+  const permittedActions = getPermittedActionsForAI(context.currentState as ConversationState);
   const contextMessage = buildContextMessage(context);
   
   const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
-    { role: "system", content: SYSTEM_PROMPT },
+    { role: "system", content: buildSystemPrompt(permittedActions) },
     { role: "user", content: contextMessage },
     ...context.messageHistory,
   ];
