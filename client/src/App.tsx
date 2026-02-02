@@ -11,6 +11,7 @@ import UnitDetail from "@/pages/unit-detail";
 import AgentsPage from "@/pages/agents";
 import AgentDetailPage from "@/pages/agent-detail";
 import LeadsPage from "@/pages/leads";
+import LeadDetailPage from "@/pages/lead-detail";
 import CalendarView from "@/pages/calendar-view";
 import NotFound from "@/pages/not-found";
 
@@ -25,6 +26,7 @@ function Router() {
         <Route path="/agents" component={AgentsPage} />
         <Route path="/agents/:id" component={AgentDetailPage} />
         <Route path="/leads" component={LeadsPage} />
+        <Route path="/leads/:id" component={LeadDetailPage} />
         <Route path="/calendar" component={CalendarView} />
         <Route component={NotFound} />
       </Switch>

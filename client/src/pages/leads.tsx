@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -220,42 +221,43 @@ export default function LeadsPage() {
               </thead>
               <tbody>
                 {leads?.map((lead) => (
-                  <tr 
-                    key={lead.id} 
-                    className="border-b border-border/50 hover:bg-muted/30 transition-colors cursor-pointer"
-                    data-testid={`row-lead-${lead.id}`}
-                  >
-                    <td className="py-3 px-4">
-                      <div className="font-medium" data-testid={`text-name-${lead.id}`}>{lead.prospectName || "Unknown"}</div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="text-sm">
-                        {lead.prospectPhone && <div className="text-muted-foreground" data-testid={`text-phone-${lead.id}`}>{lead.prospectPhone}</div>}
-                        {lead.prospectEmail && <div className="text-muted-foreground text-xs truncate max-w-[200px]" data-testid={`text-email-${lead.id}`}>{lead.prospectEmail}</div>}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-2" data-testid={`text-source-${lead.id}`}>
-                        {SOURCE_ICONS[lead.source]}
-                        <span className="text-sm">{SOURCE_LABELS[lead.source] || lead.source}</span>
-                      </div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <Badge variant="outline" className={STATE_COLORS[lead.currentState] || ""} data-testid={`badge-status-${lead.id}`}>
-                        {STATE_LABELS[lead.currentState] || lead.currentState}
-                      </Badge>
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="text-sm text-muted-foreground truncate max-w-[250px]" data-testid={`text-message-${lead.id}`}>
-                        {lead.lastMessage || "-"}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="text-sm text-muted-foreground" data-testid={`text-updated-${lead.id}`}>
-                        {formatDistanceToNow(new Date(lead.updatedAt), { addSuffix: true })}
-                      </div>
-                    </td>
-                  </tr>
+                  <Link key={lead.id} href={`/leads/${lead.id}`}>
+                    <tr 
+                      className="border-b border-border/50 hover:bg-muted/30 transition-colors cursor-pointer"
+                      data-testid={`row-lead-${lead.id}`}
+                    >
+                      <td className="py-3 px-4">
+                        <div className="font-medium text-primary hover:underline" data-testid={`text-name-${lead.id}`}>{lead.prospectName || "Unknown"}</div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="text-sm">
+                          {lead.prospectPhone && <div className="text-muted-foreground" data-testid={`text-phone-${lead.id}`}>{lead.prospectPhone}</div>}
+                          {lead.prospectEmail && <div className="text-muted-foreground text-xs truncate max-w-[200px]" data-testid={`text-email-${lead.id}`}>{lead.prospectEmail}</div>}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-2" data-testid={`text-source-${lead.id}`}>
+                          {SOURCE_ICONS[lead.source]}
+                          <span className="text-sm">{SOURCE_LABELS[lead.source] || lead.source}</span>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <Badge variant="outline" className={STATE_COLORS[lead.currentState] || ""} data-testid={`badge-status-${lead.id}`}>
+                          {STATE_LABELS[lead.currentState] || lead.currentState}
+                        </Badge>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="text-sm text-muted-foreground truncate max-w-[250px]" data-testid={`text-message-${lead.id}`}>
+                          {lead.lastMessage || "-"}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="text-sm text-muted-foreground" data-testid={`text-updated-${lead.id}`}>
+                          {formatDistanceToNow(new Date(lead.updatedAt), { addSuffix: true })}
+                        </div>
+                      </td>
+                    </tr>
+                  </Link>
                 ))}
                 {(!leads || leads.length === 0) && (
                   <tr>
