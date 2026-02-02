@@ -1,6 +1,8 @@
-import { storage } from "../storage";
+import { storage, db } from "../storage";
 import { availabilityEngine } from "./availabilityEngine";
 import { writeBackQueue, type PMSAppointment } from "./pmsAdapter";
+import { availabilityCache, softLocks, leadConversations } from "@shared/schema";
+import { eq } from "drizzle-orm";
 
 export interface ConfirmBookingRequest {
   softLockId: string;
@@ -18,6 +20,22 @@ export interface ConfirmBookingResult {
 }
 
 export class BookingService {
+  constructor() {
+    writeBackQueue.setCompletionCallback(async (prospectId, unitId, success) => {
+      await this.handlePmsSyncComplete(prospectId, unitId, success);
+    });
+  }
+
+  async handlePmsSyncComplete(prospectId: string, unitId: string, success: boolean): Promise<void> {
+    const conversation = await storage.getLeadConversation(prospectId);
+    if (conversation && conversation.state === "CONFIRMING") {
+      const newState = success ? "SYNCED" : "CONFIRMING";
+      const pmsSyncStatus = success ? "SYNCED" : "FAILED";
+      await storage.updateLeadConversationState(prospectId, newState, pmsSyncStatus);
+      console.log(`[BookingService] 📤 PMS sync ${success ? "completed" : "failed"} for prospect ${prospectId}`);
+    }
+  }
+
   async confirmBooking(request: ConfirmBookingRequest): Promise<ConfirmBookingResult> {
     const { softLockId, prospectId, prospectName, prospectPhone, notes } = request;
 
@@ -45,8 +63,26 @@ export class BookingService {
       };
     }
 
-    await storage.updateAvailabilityEntryStatus(softLock.slotId, "BOOKED");
-    await storage.deleteSoftLock(softLockId);
+    try {
+      await db.transaction(async (tx) => {
+        await tx.update(availabilityCache)
+          .set({ status: "BOOKED" })
+          .where(eq(availabilityCache.id, softLock.slotId));
+        
+        await tx.delete(softLocks)
+          .where(eq(softLocks.id, softLockId));
+        
+        await tx.update(leadConversations)
+          .set({ state: "CONFIRMING", pmsSyncStatus: "PENDING" })
+          .where(eq(leadConversations.prospectId, prospectId));
+      });
+    } catch (error) {
+      console.error(`[BookingService] Transaction failed:`, error);
+      return {
+        success: false,
+        reason: "Failed to confirm booking due to database error",
+      };
+    }
 
     const appointment: PMSAppointment = {
       unitId: availabilityEntry.unitId,
@@ -58,11 +94,6 @@ export class BookingService {
     };
 
     const queueId = writeBackQueue.enqueue(prospectId, availabilityEntry.unitId, appointment);
-
-    const conversation = await storage.getLeadConversation(prospectId);
-    if (conversation) {
-      await storage.updateLeadConversationState(prospectId, "CONFIRMING");
-    }
 
     console.log(`✅ Booking confirmed for prospect ${prospectId} on unit ${availabilityEntry.unitId}`);
 

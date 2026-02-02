@@ -58,13 +58,20 @@ export interface WriteBackQueueItem {
   lastAttemptAt?: Date;
 }
 
+export type SyncCompletionCallback = (prospectId: string, unitId: string, success: boolean) => Promise<void>;
+
 export class WriteBackQueue {
   private queue: Map<string, WriteBackQueueItem> = new Map();
   private adapter: PMSAdapter;
   private processing = false;
+  private onComplete?: SyncCompletionCallback;
 
   constructor(adapter: PMSAdapter) {
     this.adapter = adapter;
+  }
+
+  setCompletionCallback(callback: SyncCompletionCallback) {
+    this.onComplete = callback;
   }
 
   enqueue(prospectId: string, unitId: string, appointment: PMSAppointment): string {
@@ -110,11 +117,20 @@ export class WriteBackQueue {
         if (success) {
           console.log(`[WriteBackQueue] ✅ Successfully pushed ${id} to ${this.adapter.name}`);
           this.queue.delete(id);
+          if (this.onComplete) {
+            await this.onComplete(item.prospectId, item.unitId, true);
+          }
         } else {
           console.log(`[WriteBackQueue] ⚠️  Push failed for ${id}, attempt ${item.attempts}/${item.maxAttempts}`);
+          if (item.attempts >= item.maxAttempts && this.onComplete) {
+            await this.onComplete(item.prospectId, item.unitId, false);
+          }
         }
       } catch (error) {
         console.error(`[WriteBackQueue] ❌ Error processing ${id}:`, error);
+        if (item.attempts >= item.maxAttempts && this.onComplete) {
+          await this.onComplete(item.prospectId, item.unitId, false);
+        }
       }
     }
 
