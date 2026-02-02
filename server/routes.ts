@@ -6,7 +6,8 @@ import { availabilityEngine } from "./services/availabilityEngine";
 import { writeBackQueue } from "./services/pmsAdapter";
 import { registerSmsRoutes } from "./routes/smsRoutes";
 import { z } from "zod";
-import { sendSuccess, sendNotFound, sendServerError, sendValidationError, validateBody, asyncHandler } from "./lib/apiHelpers";
+import { sendSuccess, sendNotFound, sendServerError, sendValidationError, sendError, validateBody, asyncHandler } from "./lib/apiHelpers";
+import { bookingService } from "./services/bookingService";
 
 let dataSeeded = false;
 
@@ -135,6 +136,26 @@ export async function registerRoutes(
     const { lockId } = req.params;
     const success = await availabilityEngine.breakSoftLock(lockId);
     sendSuccess(res, { success });
+  }));
+
+  const confirmBookingSchema = z.object({
+    softLockId: z.string(),
+    prospectId: z.string(),
+    prospectName: z.string().optional(),
+    prospectPhone: z.string().optional(),
+    notes: z.string().optional(),
+  });
+
+  app.post("/api/availability/confirm", asyncHandler(async (req, res) => {
+    const validation = validateBody(confirmBookingSchema, req.body);
+    if (!validation.success) {
+      return sendValidationError(res, validation.errors);
+    }
+    const result = await bookingService.confirmBooking(validation.data);
+    if (!result.success) {
+      return sendError(res, result.reason || "Failed to confirm booking");
+    }
+    sendSuccess(res, result);
   }));
 
   const createManualBlockSchema = z.object({

@@ -218,6 +218,8 @@ export default function UnitDetail() {
     },
     onSuccess: () => {
       refetchCalendar();
+      queryClient.invalidateQueries({ queryKey: ["calendar"] });
+      queryClient.invalidateQueries({ queryKey: ["availability"] });
       setBlockDialogOpen(false);
       setBlockReason("");
       setBlockStartTime("");
@@ -238,6 +240,7 @@ export default function UnitDetail() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["unit", id] });
+      queryClient.invalidateQueries({ queryKey: ["units"] });
       toast.success("Agent assignment updated");
     },
   });

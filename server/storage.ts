@@ -39,7 +39,9 @@ export interface IStorage {
   getAgents(propertyId?: string): Promise<Agent[]>;
   
   createAvailabilityEntry(entry: InsertAvailabilityCache): Promise<AvailabilityCache>;
+  getAvailabilityEntryById(id: string): Promise<AvailabilityCache | undefined>;
   getAvailabilityForUnit(unitId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]>;
+  updateAvailabilityEntryStatus(id: string, status: "AVAILABLE" | "SOFT_LOCK" | "BOOKED" | "PMS_BLOCKED"): Promise<void>;
   expireSlotLocks(): Promise<void>;
   deleteAvailabilityEntry(id: string): Promise<boolean>;
   
@@ -129,6 +131,11 @@ export class DbStorage implements IStorage {
     return result;
   }
 
+  async getAvailabilityEntryById(id: string): Promise<AvailabilityCache | undefined> {
+    const [result] = await db.select().from(availabilityCache).where(eq(availabilityCache.id, id));
+    return result;
+  }
+
   async getAvailabilityForUnit(unitId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]> {
     return await db
       .select()
@@ -140,6 +147,10 @@ export class DbStorage implements IStorage {
           gte(availabilityCache.endTimeUtc, startTime)
         )
       );
+  }
+
+  async updateAvailabilityEntryStatus(id: string, status: "AVAILABLE" | "SOFT_LOCK" | "BOOKED" | "PMS_BLOCKED"): Promise<void> {
+    await db.update(availabilityCache).set({ status, lockExpiresAt: null }).where(eq(availabilityCache.id, id));
   }
 
   async expireSlotLocks(): Promise<void> {
