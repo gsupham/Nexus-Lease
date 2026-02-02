@@ -6,8 +6,13 @@ import { availabilityEngine } from "./services/availabilityEngine";
 import { writeBackQueue } from "./services/pmsAdapter";
 import { registerSmsRoutes } from "./routes/smsRoutes";
 import { z } from "zod";
+import { sendSuccess, sendNotFound, sendServerError, sendValidationError, validateBody, asyncHandler } from "./lib/apiHelpers";
 
 let dataSeeded = false;
+
+const updateUnitAgentSchema = z.object({
+  agentId: z.string().nullable().optional(),
+});
 
 export async function registerRoutes(
   httpServer: Server,
@@ -16,124 +21,82 @@ export async function registerRoutes(
   
   registerSmsRoutes(app);
   
-  app.post("/api/seed", async (req, res) => {
+  app.post("/api/seed", asyncHandler(async (req, res) => {
     if (dataSeeded) {
-      return res.json({ message: "Data already seeded" });
+      return sendSuccess(res, { message: "Data already seeded" });
     }
-    
-    try {
-      await seedMockData();
-      dataSeeded = true;
-      res.json({ success: true, message: "Mock data seeded successfully" });
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
+    await seedMockData();
+    dataSeeded = true;
+    sendSuccess(res, { message: "Mock data seeded successfully" });
+  }));
+
+  app.get("/api/properties", asyncHandler(async (req, res) => {
+    const properties = await storage.getPropertyWithVacancyCounts();
+    sendSuccess(res, properties);
+  }));
+
+  app.get("/api/properties/:id", asyncHandler(async (req, res) => {
+    const property = await storage.getProperty(req.params.id);
+    if (!property) {
+      return sendNotFound(res, "Property");
     }
-  });
+    sendSuccess(res, property);
+  }));
 
-  app.get("/api/properties", async (req, res) => {
-    try {
-      const properties = await storage.getPropertyWithVacancyCounts();
-      res.json(properties);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
+  app.get("/api/units", asyncHandler(async (req, res) => {
+    const propertyId = req.query.propertyId as string | undefined;
+    const units = await storage.getUnits(propertyId);
+    sendSuccess(res, units);
+  }));
+
+  app.get("/api/units/:id", asyncHandler(async (req, res) => {
+    const unit = await storage.getUnit(req.params.id);
+    if (!unit) {
+      return sendNotFound(res, "Unit");
     }
-  });
+    sendSuccess(res, unit);
+  }));
 
-  app.get("/api/properties/:id", async (req, res) => {
-    try {
-      const property = await storage.getProperty(req.params.id);
-      if (!property) {
-        return res.status(404).json({ error: "Property not found" });
-      }
-      res.json(property);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
+  app.patch("/api/units/:id/agent", asyncHandler(async (req, res) => {
+    const validation = validateBody(updateUnitAgentSchema, req.body);
+    if (!validation.success) {
+      return sendValidationError(res, validation.errors);
     }
-  });
-
-  app.get("/api/units", async (req, res) => {
-    try {
-      const propertyId = req.query.propertyId as string | undefined;
-      const units = await storage.getUnits(propertyId);
-      res.json(units);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
+    const unit = await storage.updateUnitAgent(req.params.id, validation.data.agentId || null);
+    if (!unit) {
+      return sendNotFound(res, "Unit");
     }
-  });
+    sendSuccess(res, unit);
+  }));
 
-  app.get("/api/units/:id", async (req, res) => {
-    try {
-      const unit = await storage.getUnit(req.params.id);
-      if (!unit) {
-        return res.status(404).json({ error: "Unit not found" });
-      }
-      res.json(unit);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
+  app.get("/api/agents", asyncHandler(async (req, res) => {
+    const propertyId = req.query.propertyId as string | undefined;
+    const agents = await storage.getAgents(propertyId);
+    sendSuccess(res, agents);
+  }));
+
+  app.get("/api/agents/:id", asyncHandler(async (req, res) => {
+    const agent = await storage.getAgent(req.params.id);
+    if (!agent) {
+      return sendNotFound(res, "Agent");
     }
-  });
+    sendSuccess(res, agent);
+  }));
 
-  app.patch("/api/units/:id/agent", async (req, res) => {
-    try {
-      const { agentId } = req.body;
-      const unit = await storage.updateUnitAgent(req.params.id, agentId || null);
-      if (!unit) {
-        return res.status(404).json({ error: "Unit not found" });
-      }
-      res.json(unit);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
+  app.get("/api/soft-locks", asyncHandler(async (req, res) => {
+    const slotId = req.query.slotId as string | undefined;
+    const locks = await storage.getSoftLocks(slotId);
+    sendSuccess(res, locks);
+  }));
 
-  app.get("/api/agents", async (req, res) => {
-    try {
-      const propertyId = req.query.propertyId as string | undefined;
-      const agents = await storage.getAgents(propertyId);
-      res.json(agents);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  app.get("/api/agents/:id", async (req, res) => {
-    try {
-      const agent = await storage.getAgent(req.params.id);
-      if (!agent) {
-        return res.status(404).json({ error: "Agent not found" });
-      }
-      res.json(agent);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  app.get("/api/soft-locks", async (req, res) => {
-    try {
-      const slotId = req.query.slotId as string | undefined;
-      const locks = await storage.getSoftLocks(slotId);
-      res.json(locks);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  app.get("/api/calendar/:unitId", async (req, res) => {
-    try {
-      const { unitId } = req.params;
-      const startTime = req.query.startTime ? new Date(req.query.startTime as string) : new Date();
-      const endTime = req.query.endTime ? new Date(req.query.endTime as string) : new Date(startTime.getTime() + 30 * 24 * 60 * 60 * 1000);
-
-      const availability = await storage.getAvailabilityForUnit(unitId, startTime, endTime);
-
-      res.json({
-        availability,
-        softLocks: [],
-      });
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
+  app.get("/api/calendar/:unitId", asyncHandler(async (req, res) => {
+    const { unitId } = req.params;
+    const startTime = req.query.startTime ? new Date(req.query.startTime as string) : new Date();
+    const endTime = req.query.endTime ? new Date(req.query.endTime as string) : new Date(startTime.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const availability = await storage.getAvailabilityForUnit(unitId, startTime, endTime);
+    const softLocks = await storage.getSoftLocks();
+    sendSuccess(res, { availability, softLocks });
+  }));
 
   const checkAvailabilitySchema = z.object({
     unitId: z.string(),
@@ -141,15 +104,15 @@ export async function registerRoutes(
     endTimeUtc: z.string().transform(s => new Date(s)),
   });
 
-  app.post("/api/availability/check", async (req, res) => {
-    try {
-      const { unitId, startTimeUtc, endTimeUtc } = checkAvailabilitySchema.parse(req.body);
-      const result = await availabilityEngine.checkAvailability(unitId, startTimeUtc, endTimeUtc);
-      res.json(result);
-    } catch (error: any) {
-      res.status(400).json({ error: error.message });
+  app.post("/api/availability/check", asyncHandler(async (req, res) => {
+    const parsed = checkAvailabilitySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendValidationError(res, parsed.error.errors.map(e => ({ field: e.path.join("."), message: e.message })));
     }
-  });
+    const { unitId, startTimeUtc, endTimeUtc } = parsed.data;
+    const result = await availabilityEngine.checkAvailability(unitId, startTimeUtc, endTimeUtc);
+    sendSuccess(res, result);
+  }));
 
   const requestSoftLockSchema = z.object({
     prospectId: z.string(),
@@ -158,25 +121,21 @@ export async function registerRoutes(
     endTimeUtc: z.string().transform(s => new Date(s)),
   });
 
-  app.post("/api/availability/soft-lock", async (req, res) => {
-    try {
-      const { prospectId, unitId, startTimeUtc, endTimeUtc } = requestSoftLockSchema.parse(req.body);
-      const result = await availabilityEngine.requestSoftLock(prospectId, unitId, startTimeUtc, endTimeUtc);
-      res.json(result);
-    } catch (error: any) {
-      res.status(400).json({ error: error.message });
+  app.post("/api/availability/soft-lock", asyncHandler(async (req, res) => {
+    const parsed = requestSoftLockSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendValidationError(res, parsed.error.errors.map(e => ({ field: e.path.join("."), message: e.message })));
     }
-  });
+    const { prospectId, unitId, startTimeUtc, endTimeUtc } = parsed.data;
+    const result = await availabilityEngine.requestSoftLock(prospectId, unitId, startTimeUtc, endTimeUtc);
+    sendSuccess(res, result);
+  }));
 
-  app.delete("/api/availability/soft-lock/:lockId", async (req, res) => {
-    try {
-      const { lockId } = req.params;
-      const success = await availabilityEngine.breakSoftLock(lockId);
-      res.json({ success });
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
+  app.delete("/api/availability/soft-lock/:lockId", asyncHandler(async (req, res) => {
+    const { lockId } = req.params;
+    const success = await availabilityEngine.breakSoftLock(lockId);
+    sendSuccess(res, { success });
+  }));
 
   const createManualBlockSchema = z.object({
     unitId: z.string(),
@@ -185,83 +144,55 @@ export async function registerRoutes(
     reason: z.string(),
   });
 
-  app.post("/api/admin/manual-block", async (req, res) => {
-    try {
-      const { unitId, startTimeUtc, endTimeUtc, reason } = createManualBlockSchema.parse(req.body);
-      await availabilityEngine.createManualBlock(unitId, startTimeUtc, endTimeUtc, reason);
-      res.json({ success: true });
-    } catch (error: any) {
-      res.status(400).json({ error: error.message });
+  app.post("/api/admin/manual-block", asyncHandler(async (req, res) => {
+    const parsed = createManualBlockSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendValidationError(res, parsed.error.errors.map(e => ({ field: e.path.join("."), message: e.message })));
     }
-  });
+    const { unitId, startTimeUtc, endTimeUtc, reason } = parsed.data;
+    await availabilityEngine.createManualBlock(unitId, startTimeUtc, endTimeUtc, reason);
+    sendSuccess(res, { success: true });
+  }));
 
-  app.post("/api/simulate/lead", async (req, res) => {
-    try {
-      await simulateInboundLead();
-      res.json({ success: true, message: "Inbound lead simulated" });
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
+  app.post("/api/simulate/lead", asyncHandler(async (req, res) => {
+    await simulateInboundLead();
+    sendSuccess(res, { message: "Inbound lead simulated" });
+  }));
 
-  app.post("/api/simulate/pms-update", async (req, res) => {
-    try {
-      await simulateRandomPMSUpdate();
-      res.json({ success: true, message: "PMS update simulated" });
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
+  app.post("/api/simulate/pms-update", asyncHandler(async (req, res) => {
+    await simulateRandomPMSUpdate();
+    sendSuccess(res, { message: "PMS update simulated" });
+  }));
 
-  app.get("/api/write-back-queue/status", async (req, res) => {
-    try {
-      const status = writeBackQueue.getQueueStatus();
-      res.json(status);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
+  app.get("/api/write-back-queue/status", asyncHandler(async (req, res) => {
+    const status = writeBackQueue.getQueueStatus();
+    sendSuccess(res, status);
+  }));
 
-  app.get("/api/leads", async (req, res) => {
-    try {
-      const source = req.query.source as string | undefined;
-      const state = req.query.state as string | undefined;
-      const leads = await storage.getLeadConversations({ source, state });
-      res.json(leads);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
+  app.get("/api/leads", asyncHandler(async (req, res) => {
+    const source = req.query.source as string | undefined;
+    const state = req.query.state as string | undefined;
+    const leads = await storage.getLeadConversations({ source, state });
+    sendSuccess(res, leads);
+  }));
 
-  app.get("/api/leads/stats", async (req, res) => {
-    try {
-      const stats = await storage.getLeadStats();
-      res.json(stats);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
+  app.get("/api/leads/stats", asyncHandler(async (req, res) => {
+    const stats = await storage.getLeadStats();
+    sendSuccess(res, stats);
+  }));
 
-  app.get("/api/leads/:id", async (req, res) => {
-    try {
-      const lead = await storage.getLeadConversationById(req.params.id);
-      if (!lead) {
-        return res.status(404).json({ error: "Lead not found" });
-      }
-      res.json(lead);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
+  app.get("/api/leads/:id", asyncHandler(async (req, res) => {
+    const lead = await storage.getLeadConversationById(req.params.id);
+    if (!lead) {
+      return sendNotFound(res, "Lead");
     }
-  });
+    sendSuccess(res, lead);
+  }));
 
-  app.get("/api/leads/:id/messages", async (req, res) => {
-    try {
-      const messages = await storage.getMessagesForConversation(req.params.id);
-      res.json(messages);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
+  app.get("/api/leads/:id/messages", asyncHandler(async (req, res) => {
+    const messages = await storage.getMessagesForConversation(req.params.id);
+    sendSuccess(res, messages);
+  }));
 
   return httpServer;
 }
