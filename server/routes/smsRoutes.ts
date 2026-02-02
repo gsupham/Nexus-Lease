@@ -3,6 +3,7 @@ import twilio from "twilio";
 import { storage } from "../storage";
 import { sendSMS, getTwilioAuthToken } from "../services/twilioClient";
 import { generateAIResponse } from "../services/aiCoordinator";
+import { sendSuccess, asyncHandler } from "../lib/apiHelpers";
 
 const ALLOW_DEV_BYPASS = process.env.TWILIO_BYPASS_VALIDATION === "true";
 
@@ -143,18 +144,18 @@ export function registerSmsRoutes(app: Express): void {
     }
   });
 
-  app.get("/api/sms/status", async (req: Request, res: Response) => {
+  app.get("/api/sms/status", asyncHandler(async (req: Request, res: Response) => {
     try {
       const { authToken, accountSid } = await getTwilioAuthToken();
-      res.json({ 
+      sendSuccess(res, { 
         connected: !!authToken && !!accountSid,
         message: "Twilio integration is configured" 
       });
     } catch (error) {
-      res.json({ 
+      sendSuccess(res, { 
         connected: false, 
         message: "Twilio integration not configured" 
       });
     }
-  });
+  }));
 }

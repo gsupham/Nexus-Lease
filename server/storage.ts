@@ -66,6 +66,8 @@ export interface IStorage {
   
   getPropertyWithVacancyCounts(): Promise<Array<Property & { vacantCount: number; totalCount: number }>>;
   getLeadStats(): Promise<{ bySource: Record<string, number>; byState: Record<string, number>; total: number }>;
+  
+  confirmBookingTransaction(slotId: string, softLockId: string, prospectId: string): Promise<void>;
 }
 
 export class DbStorage implements IStorage {
@@ -330,6 +332,21 @@ export class DbStorage implements IStorage {
         )
       );
     return Number(result[0]?.count || 0);
+  }
+
+  async confirmBookingTransaction(slotId: string, softLockId: string, prospectId: string): Promise<void> {
+    await db.transaction(async (tx) => {
+      await tx.update(availabilityCache)
+        .set({ status: "BOOKED" })
+        .where(eq(availabilityCache.id, slotId));
+      
+      await tx.delete(softLocks)
+        .where(eq(softLocks.id, softLockId));
+      
+      await tx.update(leadConversations)
+        .set({ currentState: "CONFIRMING", pmsSyncStatus: "PENDING" })
+        .where(eq(leadConversations.prospectId, prospectId));
+    });
   }
 }
 

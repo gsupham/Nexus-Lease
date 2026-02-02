@@ -1,8 +1,6 @@
-import { storage, db } from "../storage";
+import { storage } from "../storage";
 import { availabilityEngine } from "./availabilityEngine";
 import { writeBackQueue, type PMSAppointment } from "./pmsAdapter";
-import { availabilityCache, softLocks, leadConversations } from "@shared/schema";
-import { eq } from "drizzle-orm";
 
 export interface ConfirmBookingRequest {
   softLockId: string;
@@ -28,7 +26,7 @@ export class BookingService {
 
   async handlePmsSyncComplete(prospectId: string, unitId: string, success: boolean): Promise<void> {
     const conversation = await storage.getLeadConversation(prospectId);
-    if (conversation && conversation.state === "CONFIRMING") {
+    if (conversation && conversation.currentState === "CONFIRMING") {
       const newState = success ? "SYNCED" : "CONFIRMING";
       const pmsSyncStatus = success ? "SYNCED" : "FAILED";
       await storage.updateLeadConversationState(prospectId, newState, pmsSyncStatus);
@@ -64,18 +62,7 @@ export class BookingService {
     }
 
     try {
-      await db.transaction(async (tx) => {
-        await tx.update(availabilityCache)
-          .set({ status: "BOOKED" })
-          .where(eq(availabilityCache.id, softLock.slotId));
-        
-        await tx.delete(softLocks)
-          .where(eq(softLocks.id, softLockId));
-        
-        await tx.update(leadConversations)
-          .set({ state: "CONFIRMING", pmsSyncStatus: "PENDING" })
-          .where(eq(leadConversations.prospectId, prospectId));
-      });
+      await storage.confirmBookingTransaction(softLock.slotId, softLockId, prospectId);
     } catch (error) {
       console.error(`[BookingService] Transaction failed:`, error);
       return {

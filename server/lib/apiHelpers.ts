@@ -50,3 +50,10 @@ export function asyncHandler(fn: (req: any, res: Response) => Promise<void>) {
     fn(req, res).catch(error => sendServerError(res, error));
   };
 }
+
+export function formatZodErrors(errors: Array<{ path: (string | number)[]; message: string }>): Array<{ field: string; message: string }> {
+  return errors.map(e => ({
+    field: e.path.join("."),
+    message: e.message,
+  }));
+}

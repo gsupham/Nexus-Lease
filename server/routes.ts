@@ -6,7 +6,7 @@ import { availabilityEngine } from "./services/availabilityEngine";
 import { writeBackQueue } from "./services/pmsAdapter";
 import { registerSmsRoutes } from "./routes/smsRoutes";
 import { z } from "zod";
-import { sendSuccess, sendNotFound, sendServerError, sendValidationError, sendError, validateBody, asyncHandler } from "./lib/apiHelpers";
+import { sendSuccess, sendNotFound, sendServerError, sendValidationError, sendError, validateBody, asyncHandler, formatZodErrors } from "./lib/apiHelpers";
 import { bookingService } from "./services/bookingService";
 
 let dataSeeded = false;
@@ -108,7 +108,7 @@ export async function registerRoutes(
   app.post("/api/availability/check", asyncHandler(async (req, res) => {
     const parsed = checkAvailabilitySchema.safeParse(req.body);
     if (!parsed.success) {
-      return sendValidationError(res, parsed.error.errors.map(e => ({ field: e.path.join("."), message: e.message })));
+      return sendValidationError(res, formatZodErrors(parsed.error.errors));
     }
     const { unitId, startTimeUtc, endTimeUtc } = parsed.data;
     const result = await availabilityEngine.checkAvailability(unitId, startTimeUtc, endTimeUtc);
@@ -125,7 +125,7 @@ export async function registerRoutes(
   app.post("/api/availability/soft-lock", asyncHandler(async (req, res) => {
     const parsed = requestSoftLockSchema.safeParse(req.body);
     if (!parsed.success) {
-      return sendValidationError(res, parsed.error.errors.map(e => ({ field: e.path.join("."), message: e.message })));
+      return sendValidationError(res, formatZodErrors(parsed.error.errors));
     }
     const { prospectId, unitId, startTimeUtc, endTimeUtc } = parsed.data;
     const result = await availabilityEngine.requestSoftLock(prospectId, unitId, startTimeUtc, endTimeUtc);
@@ -168,7 +168,7 @@ export async function registerRoutes(
   app.post("/api/admin/manual-block", asyncHandler(async (req, res) => {
     const parsed = createManualBlockSchema.safeParse(req.body);
     if (!parsed.success) {
-      return sendValidationError(res, parsed.error.errors.map(e => ({ field: e.path.join("."), message: e.message })));
+      return sendValidationError(res, formatZodErrors(parsed.error.errors));
     }
     const { unitId, startTimeUtc, endTimeUtc, reason } = parsed.data;
     await availabilityEngine.createManualBlock(unitId, startTimeUtc, endTimeUtc, reason);
@@ -184,7 +184,7 @@ export async function registerRoutes(
   app.post("/api/availability/slots", asyncHandler(async (req, res) => {
     const parsed = createSlotSchema.safeParse(req.body);
     if (!parsed.success) {
-      return sendValidationError(res, parsed.error.errors.map(e => ({ field: e.path.join("."), message: e.message })));
+      return sendValidationError(res, formatZodErrors(parsed.error.errors));
     }
     const { unitId, startTimeUtc, endTimeUtc } = parsed.data;
     const entry = await storage.createAvailabilityEntry({
