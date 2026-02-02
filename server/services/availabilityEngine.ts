@@ -1,5 +1,5 @@
 import { storage } from "../storage";
-import type { InsertAvailabilityCache, InsertActiveNegotiation } from "@shared/schema";
+import type { InsertAvailabilityCache, InsertSoftLock } from "@shared/schema";
 
 const SOFT_LOCK_TTL_MINUTES = 10;
 
@@ -29,19 +29,8 @@ export class AvailabilityEngine {
       if (entry.status === "PMS_BLOCKED") {
         conflicts.push(`PMS blocked at ${entry.startTimeUtc.toISOString()}`);
       }
-      if (entry.status === "SOFT_LOCK" && entry.expiresAtUtc && entry.expiresAtUtc > new Date()) {
-        conflicts.push(`Soft lock active until ${entry.expiresAtUtc.toISOString()}`);
-      }
-    }
-
-    const activeNegotiations = await storage.getActiveNegotiations(unitId);
-    for (const nego of activeNegotiations) {
-      if (nego.expiresAtUtc > new Date()) {
-        if (
-          !(nego.startTimeUtc >= endTimeUtc || new Date(nego.startTimeUtc.getTime() + 60 * 60 * 1000) <= startTimeUtc)
-        ) {
-          conflicts.push(`Active negotiation at ${nego.startTimeUtc.toISOString()}`);
-        }
+      if (entry.status === "SOFT_LOCK" && entry.lockExpiresAt && entry.lockExpiresAt > new Date()) {
+        conflicts.push(`Soft lock active until ${entry.lockExpiresAt.toISOString()}`);
       }
     }
 
@@ -82,45 +71,38 @@ export class AvailabilityEngine {
       endTimeUtc,
       status: "SOFT_LOCK",
       source: `NEGOTIATION:${prospectId}`,
-      expiresAtUtc: expiresAt,
+      lockExpiresAt: expiresAt,
     };
     const createdEntry = await storage.createAvailabilityEntry(cacheEntry);
 
-    const negotiation: InsertActiveNegotiation = {
+    const softLock: InsertSoftLock = {
       prospectId,
-      unitId,
-      startTimeUtc,
-      expiresAtUtc: expiresAt,
-      status: "SOFT_LOCK",
+      slotId: createdEntry.id,
+      expiresAt: expiresAt,
     };
-    const createdNego = await storage.createActiveNegotiation(negotiation);
+    const createdLock = await storage.createSoftLock(softLock);
 
     console.log(`🔒 Soft lock granted for ${prospectId} on unit ${unitId} (expires: ${expiresAt.toISOString()})`);
 
     return {
       success: true,
-      lockId: createdNego.id,
+      lockId: createdLock.id,
       expiresAt,
     };
   }
 
   async expireSoftLocks() {
     await storage.expireSoftLocks();
-    await storage.expireActiveNegotiations();
     console.log("🧹 Expired soft locks cleaned up");
   }
 
   async breakSoftLock(lockId: string): Promise<boolean> {
     try {
-      const negotiation = await storage.getActiveNegotiationById(lockId);
-      if (negotiation) {
-        await storage.deleteActiveNegotiation(lockId);
-        await storage.deleteAvailabilityBySoftLockSource(
-          negotiation.unitId,
-          negotiation.startTimeUtc,
-          `NEGOTIATION:${negotiation.prospectId}`
-        );
-        console.log(`🔓 Soft lock (negotiation) ${lockId} and paired availability entry manually broken`);
+      const lock = await storage.getSoftLockById(lockId);
+      if (lock) {
+        await storage.deleteSoftLock(lockId);
+        await storage.deleteAvailabilityEntry(lock.slotId);
+        console.log(`🔓 Soft lock ${lockId} and paired availability entry manually broken`);
         return true;
       }
 
@@ -145,7 +127,7 @@ export class AvailabilityEngine {
       endTimeUtc,
       status: "PMS_BLOCKED",
       source: `MANUAL:${reason}`,
-      expiresAtUtc: null,
+      lockExpiresAt: null,
     };
 
     await storage.createAvailabilityEntry(blockEntry);

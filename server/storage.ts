@@ -52,7 +52,7 @@ export interface IStorage {
   getLeadConversation(prospectId: string): Promise<LeadConversation | undefined>;
   getLeadConversationById(id: string): Promise<LeadConversation | undefined>;
   getLeadConversations(filters?: { source?: string; state?: string }): Promise<LeadConversation[]>;
-  updateLeadConversationState(prospectId: string, state: string, writeBackSuccess?: number): Promise<void>;
+  updateLeadConversationState(prospectId: string, state: string, pmsSyncStatus?: string): Promise<void>;
   
   createMessage(message: InsertMessage): Promise<Message>;
   getMessagesForConversation(conversationId: string): Promise<Message[]>;
@@ -224,10 +224,10 @@ export class DbStorage implements IStorage {
     return await db.select().from(leadConversations).orderBy(desc(leadConversations.updatedAt));
   }
 
-  async updateLeadConversationState(prospectId: string, state: string, writeBackSuccess?: number): Promise<void> {
+  async updateLeadConversationState(prospectId: string, state: string, pmsSyncStatus?: string): Promise<void> {
     const updateData: any = { currentState: state, updatedAt: new Date() };
-    if (writeBackSuccess !== undefined) {
-      updateData.writeBackSuccess = writeBackSuccess;
+    if (pmsSyncStatus !== undefined) {
+      updateData.pmsSyncStatus = pmsSyncStatus;
     }
     await db.update(leadConversations).set(updateData).where(eq(leadConversations.prospectId, prospectId));
   }

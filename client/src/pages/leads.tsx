@@ -16,7 +16,8 @@ interface LeadConversation {
   source: string;
   lastMessage: string | null;
   currentState: string;
-  writeBackSuccess: number;
+  lastSlotOfferedId: string | null;
+  pmsSyncStatus: string;
   activeUnitId: string | null;
   assignedAgentId: string | null;
   createdAt: string;
