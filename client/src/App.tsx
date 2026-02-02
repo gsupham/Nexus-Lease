@@ -13,6 +13,7 @@ import AgentDetailPage from "@/pages/agent-detail";
 import LeadsPage from "@/pages/leads";
 import LeadDetailPage from "@/pages/lead-detail";
 import CalendarView from "@/pages/calendar-view";
+import About from "@/pages/about";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -28,6 +29,7 @@ function Router() {
         <Route path="/leads" component={LeadsPage} />
         <Route path="/leads/:id" component={LeadDetailPage} />
         <Route path="/calendar" component={CalendarView} />
+        <Route path="/about" component={About} />
         <Route component={NotFound} />
       </Switch>
     </Layout>

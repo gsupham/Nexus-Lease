@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
-import { Building2, Calendar, LayoutDashboard, Settings, Zap, Users, PanelLeft, MessageSquare } from "lucide-react";
+import { Building2, Calendar, LayoutDashboard, Settings, Zap, Users, PanelLeft, MessageSquare, Info } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -27,6 +27,7 @@ const navItems = [
   { href: "/calendar", icon: Calendar, label: "Calendar" },
   { href: "/properties", icon: Building2, label: "Properties" },
   { href: "/agents", icon: Users, label: "Agents" },
+  { href: "/about", icon: Info, label: "About" },
 ];
 
 export function Layout({ children }: LayoutProps) {
