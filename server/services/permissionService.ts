@@ -126,10 +126,15 @@ async function checkRateLimit(
   return { permitted: true };
 }
 
+export interface ExecutionOptions {
+  newState?: ConversationState;
+}
+
 export async function executeWithPermission<T>(
   actionName: string,
   context: PermissionContext,
-  executor: () => Promise<T>
+  executor: () => Promise<T>,
+  options?: ExecutionOptions
 ): Promise<{ result?: T; permissionResult: PermissionResult }> {
   const permissionResult = await checkPermission(actionName, context);
 
@@ -141,6 +146,7 @@ export async function executeWithPermission<T>(
     targetType: context.targetType,
     targetId: context.targetId,
     previousState: context.conversationState,
+    newState: options?.newState,
     permitted: permissionResult.permitted ? "true" : "false",
     reason: permissionResult.reason,
     metadata: context.metadata,

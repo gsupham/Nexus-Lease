@@ -1,12 +1,14 @@
 import type { Request, Response, NextFunction } from "express";
-import { checkPermission, type PermissionContext } from "../services/permissionService";
+import { checkPermission, executeWithPermission, type PermissionContext } from "../services/permissionService";
 import type { AgentRole } from "../services/actionRegistry";
+import { storage } from "../storage";
 
 declare global {
   namespace Express {
     interface Request {
       userRole?: AgentRole;
       userId?: string;
+      userEmail?: string;
     }
   }
 }
@@ -29,12 +31,16 @@ export function requirePermission(actionName: string) {
       agentRole: userRole,
     };
 
-    const result = await checkPermission(actionName, context);
+    const { permissionResult } = await executeWithPermission(
+      actionName,
+      context,
+      async () => {}
+    );
 
-    if (!result.permitted) {
+    if (!permissionResult.permitted) {
       return res.status(403).json({ 
         error: "Permission denied",
-        message: result.reason || "You don't have permission to perform this action"
+        message: permissionResult.reason || "You don't have permission to perform this action"
       });
     }
 
@@ -42,17 +48,22 @@ export function requirePermission(actionName: string) {
   };
 }
 
-export function attachUserContext(req: Request, res: Response, next: NextFunction) {
-  const userId = req.headers["x-user-id"] as string;
-  const userRole = req.headers["x-user-role"] as AgentRole;
-
-  if (userId) {
-    req.userId = userId;
+export async function attachUserFromSession(req: Request, res: Response, next: NextFunction) {
+  const session = (req as any).session as { agentId?: string } | undefined;
+  
+  if (session?.agentId) {
+    try {
+      const agent = await storage.getAgent(session.agentId);
+      if (agent) {
+        req.userId = agent.id;
+        req.userRole = agent.role as AgentRole;
+        req.userEmail = agent.email;
+      }
+    } catch (error) {
+      console.error("Error loading agent from session:", error);
+    }
   }
-  if (userRole && ["ADMIN", "MANAGER", "AGENT"].includes(userRole)) {
-    req.userRole = userRole;
-  }
-
+  
   next();
 }
 

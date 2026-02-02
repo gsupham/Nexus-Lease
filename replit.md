@@ -91,6 +91,27 @@ Dashboard → Leads → Calendar → Properties → Agents (collapsible sidebar)
 - **MMS Support**: Messages table includes `mediaUrls` array and `twilioMessageSid` for media attachments
 - **Security**: Webhook signature validation is mandatory in production; dev bypass requires explicit `TWILIO_BYPASS_VALIDATION=true`
 
+### Permission Framework
+- **Action Registry**: `server/services/actionRegistry.ts` defines all system actions with their permission rules
+- **Permission Service**: `server/services/permissionService.ts` validates actions against state and role
+- **Permission Middleware**: `server/middleware/permissionMiddleware.ts` protects API routes
+- **Audit Logging**: All actions (permitted and denied) logged to `action_logs` table
+
+**Role Hierarchy**:
+- ADMIN: Full system access (manage agents, configure AI, view audit logs)
+- MANAGER: Property and unit management, conversation handling
+- AGENT: Conversation handling, lead management
+
+**AI Permission Boundaries**:
+- Actions validated against conversation state machine
+- Rate limiting (e.g., 50 messages/hour, 20 soft locks/hour)
+- Permitted actions list dynamically injected into AI prompt
+- All AI actions logged for audit
+
+**State-Based Permissions**:
+- Actions only allowed from specific conversation states
+- State transitions tracked in action_logs (previousState → newState)
+
 ### Key NPM Packages
 - `drizzle-orm` / `drizzle-zod`: Database ORM and Zod schema generation
 - `@tanstack/react-query`: Server state management
