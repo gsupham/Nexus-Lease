@@ -1,4 +1,4 @@
-import { db } from "../../db";
+import { db } from "../../data/storage";
 import { sql } from "drizzle-orm";
 import { writeBackQueue } from "../scheduling/pmsAdapter";
 

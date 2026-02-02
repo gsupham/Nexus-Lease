@@ -1,6 +1,6 @@
-import { db } from "../../db";
+import { db } from "../../data/storage";
 import { softLocks, leadConversations, availabilityCache, actionLogs } from "@shared/schema";
-import { eq, gte, and, count, sql } from "drizzle-orm";
+import { eq, gte, and, count } from "drizzle-orm";
 
 export interface SoftLockMetrics {
   activeLocks: number;
@@ -16,8 +16,8 @@ export interface BookingMetrics {
     inquiry: number;
     offering: number;
     softLocked: number;
-    confirmedPendingPms: number;
-    confirmed: number;
+    confirming: number;
+    synced: number;
   };
   overallConversionRate: number;
 }
@@ -60,7 +60,7 @@ export async function getSoftLockMetrics(): Promise<SoftLockMetrics> {
     .from(leadConversations)
     .where(
       and(
-        eq(leadConversations.state, "CONFIRMED"),
+        eq(leadConversations.currentState, "SYNCED"),
         gte(leadConversations.updatedAt, yesterday)
       )
     );
@@ -81,19 +81,19 @@ export async function getBookingMetrics(): Promise<BookingMetrics> {
 
   const leadsByState: Record<string, number> = {};
   for (const lead of allLeads) {
-    leadsByState[lead.state] = (leadsByState[lead.state] || 0) + 1;
+    leadsByState[lead.currentState] = (leadsByState[lead.currentState] || 0) + 1;
   }
 
   const funnel = {
     inquiry: leadsByState["INQUIRY"] || 0,
     offering: leadsByState["OFFERING"] || 0,
     softLocked: leadsByState["SOFT_LOCKED"] || 0,
-    confirmedPendingPms: leadsByState["CONFIRMED_PENDING_PMS"] || 0,
-    confirmed: leadsByState["CONFIRMED"] || 0,
+    confirming: leadsByState["CONFIRMING"] || 0,
+    synced: leadsByState["SYNCED"] || 0,
   };
 
   const totalLeads = allLeads.length;
-  const confirmed = funnel.confirmed;
+  const confirmed = funnel.synced;
 
   return {
     totalLeads,
