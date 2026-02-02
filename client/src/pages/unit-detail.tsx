@@ -146,6 +146,9 @@ export default function UnitDetail() {
   const [blockReason, setBlockReason] = useState("");
   const [blockStartTime, setBlockStartTime] = useState("");
   const [blockEndTime, setBlockEndTime] = useState("");
+  const [slotDialogOpen, setSlotDialogOpen] = useState(false);
+  const [slotStartTime, setSlotStartTime] = useState("");
+  const [slotEndTime, setSlotEndTime] = useState("");
 
   const { data: unit, isLoading: unitLoading } = useQuery<Unit>({
     queryKey: ["unit", id],
@@ -245,6 +248,26 @@ export default function UnitDetail() {
     },
   });
 
+  const createSlotMutation = useMutation({
+    mutationFn: async (data: { unitId: string; startTimeUtc: string; endTimeUtc: string }) => {
+      const res = await fetch("/api/availability/slots", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) throw new Error("Failed to create slot");
+      return res.json();
+    },
+    onSuccess: () => {
+      refetchCalendar();
+      queryClient.invalidateQueries({ queryKey: ["calendar"] });
+      setSlotDialogOpen(false);
+      setSlotStartTime("");
+      setSlotEndTime("");
+      toast.success("Available time slot created");
+    },
+  });
+
   if (unitLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -340,13 +363,66 @@ export default function UnitDetail() {
             )}
           </div>
 
-          <Dialog open={blockDialogOpen} onOpenChange={setBlockDialogOpen}>
-            <DialogTrigger asChild>
-              <Button data-testid="button-add-block">
-                <Plus className="mr-2 h-4 w-4" />
-                Add Manual Block
-              </Button>
-            </DialogTrigger>
+          <div className="flex gap-2">
+            <Dialog open={slotDialogOpen} onOpenChange={setSlotDialogOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline" data-testid="button-add-slot">
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add Available Slot
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Create Available Time Slot</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-4 pt-4">
+                  <div>
+                    <Label>Start Time</Label>
+                    <Input
+                      type="datetime-local"
+                      value={slotStartTime}
+                      onChange={(e) => setSlotStartTime(e.target.value)}
+                      data-testid="input-slot-start"
+                    />
+                  </div>
+                  <div>
+                    <Label>End Time</Label>
+                    <Input
+                      type="datetime-local"
+                      value={slotEndTime}
+                      onChange={(e) => setSlotEndTime(e.target.value)}
+                      data-testid="input-slot-end"
+                    />
+                  </div>
+                  <Button
+                    className="w-full"
+                    onClick={() => {
+                      if (!slotStartTime || !slotEndTime) {
+                        toast.error("Please fill all fields");
+                        return;
+                      }
+                      createSlotMutation.mutate({
+                        unitId: unit.id,
+                        startTimeUtc: new Date(slotStartTime).toISOString(),
+                        endTimeUtc: new Date(slotEndTime).toISOString(),
+                      });
+                    }}
+                    disabled={createSlotMutation.isPending}
+                    data-testid="button-create-slot"
+                  >
+                    {createSlotMutation.isPending ? "Creating..." : "Create Slot"}
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+
+            <Dialog open={blockDialogOpen} onOpenChange={setBlockDialogOpen}>
+              <DialogTrigger asChild>
+                <Button variant="destructive" data-testid="button-add-block">
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add Block
+                </Button>
+              </DialogTrigger>
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>Create Manual Block</DialogTitle>
@@ -400,7 +476,8 @@ export default function UnitDetail() {
                 </Button>
               </div>
             </DialogContent>
-          </Dialog>
+            </Dialog>
+          </div>
         </div>
       </div>
 

@@ -175,6 +175,29 @@ export async function registerRoutes(
     sendSuccess(res, { success: true });
   }));
 
+  const createSlotSchema = z.object({
+    unitId: z.string(),
+    startTimeUtc: z.string().transform(s => new Date(s)),
+    endTimeUtc: z.string().transform(s => new Date(s)),
+  });
+
+  app.post("/api/availability/slots", asyncHandler(async (req, res) => {
+    const parsed = createSlotSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendValidationError(res, parsed.error.errors.map(e => ({ field: e.path.join("."), message: e.message })));
+    }
+    const { unitId, startTimeUtc, endTimeUtc } = parsed.data;
+    const entry = await storage.createAvailabilityEntry({
+      unitId,
+      startTimeUtc,
+      endTimeUtc,
+      status: "AVAILABLE",
+      source: "AGENT_CREATED",
+      lockExpiresAt: null,
+    });
+    sendSuccess(res, entry, 201);
+  }));
+
   app.post("/api/simulate/lead", asyncHandler(async (req, res) => {
     await simulateInboundLead();
     sendSuccess(res, { message: "Inbound lead simulated" });
