@@ -1,13 +1,13 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
-import { storage } from "./storage";
-import { seedMockData, simulateInboundLead, simulateRandomPMSUpdate } from "./services/mockDataService";
-import { availabilityEngine } from "./services/availabilityEngine";
-import { writeBackQueue } from "./services/pmsAdapter";
-import { registerSmsRoutes } from "./routes/smsRoutes";
+import { storage } from "./data/storage";
+import { seedMockData, simulateInboundLead, simulateRandomPMSUpdate } from "./data/mockDataService";
+import { availabilityEngine } from "./features/scheduling/availabilityEngine";
+import { writeBackQueue } from "./features/scheduling/pmsAdapter";
+import { bookingService } from "./features/scheduling/bookingService";
+import { registerSmsRoutes } from "./features/conversations/smsRoutes";
 import { z } from "zod";
 import { sendSuccess, sendNotFound, sendServerError, sendValidationError, sendError, validateBody, asyncHandler, formatZodErrors } from "./lib/apiHelpers";
-import { bookingService } from "./services/bookingService";
 
 let dataSeeded = false;
 

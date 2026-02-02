@@ -1,4 +1,4 @@
-import { storage } from "../storage";
+import { storage } from "../../data/storage";
 import { 
   actionRegistry, 
   getAction, 

@@ -1,9 +1,9 @@
 import type { Express, Request, Response } from "express";
 import twilio from "twilio";
-import { storage } from "../storage";
-import { sendSMS, getTwilioAuthToken } from "../services/twilioClient";
-import { generateAIResponse } from "../services/aiCoordinator";
-import { sendSuccess, sendError, asyncHandler } from "../lib/apiHelpers";
+import { storage } from "../../data/storage";
+import { sendSMS, getTwilioAuthToken } from "./twilioClient";
+import { generateAIResponse } from "./aiCoordinator";
+import { sendSuccess, sendError, asyncHandler } from "../../lib/apiHelpers";
 
 const ALLOW_DEV_BYPASS = process.env.TWILIO_BYPASS_VALIDATION === "true";
 

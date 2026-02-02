@@ -1,4 +1,4 @@
-import { storage } from "../storage";
+import { storage } from "../../data/storage";
 import type { InsertAvailabilityCache, InsertSoftLock } from "@shared/schema";
 
 const SOFT_LOCK_TTL_MINUTES = 10;

@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
-import { checkPermission, executeWithPermission, type PermissionContext } from "../services/permissionService";
-import type { AgentRole } from "../services/actionRegistry";
-import { storage } from "../storage";
+import { checkPermission, executeWithPermission, type PermissionContext } from "./permissionService";
+import type { AgentRole } from "./actionRegistry";
+import { storage } from "../../data/storage";
 
 declare global {
   namespace Express {
