@@ -92,6 +92,8 @@ export const messages = pgTable("messages", {
   direction: messageDirectionEnum("direction").notNull(),
   content: text("content").notNull(),
   senderType: text("sender_type").notNull().default("AI"),
+  mediaUrls: text("media_urls").array(),
+  twilioMessageSid: text("twilio_message_sid"),
   createdAt: timestamptz("created_at").notNull().defaultNow(),
 });
 

@@ -4,6 +4,7 @@ import { storage } from "./storage";
 import { seedMockData, simulateInboundLead, simulateRandomPMSUpdate } from "./services/mockDataService";
 import { availabilityEngine } from "./services/availabilityEngine";
 import { writeBackQueue } from "./services/pmsAdapter";
+import { registerSmsRoutes } from "./routes/smsRoutes";
 import { z } from "zod";
 
 let dataSeeded = false;
@@ -12,6 +13,8 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  
+  registerSmsRoutes(app);
   
   app.post("/api/seed", async (req, res) => {
     if (dataSeeded) {
