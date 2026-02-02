@@ -6,23 +6,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useState } from "react";
 import { MessageSquare, Phone, Globe, Facebook, Building, Users, TrendingUp, Clock } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
-
-interface LeadConversation {
-  id: string;
-  prospectId: string;
-  prospectName: string | null;
-  prospectPhone: string | null;
-  prospectEmail: string | null;
-  source: string;
-  lastMessage: string | null;
-  currentState: string;
-  lastSlotOfferedId: string | null;
-  pmsSyncStatus: string;
-  activeUnitId: string | null;
-  assignedAgentId: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
+import { SOURCE_LABELS, STATE_LABELS, STATE_COLORS } from "@/lib/constants";
+import type { LeadConversation } from "@shared/schema";
 
 interface LeadStats {
   bySource: Record<string, number>;
@@ -38,38 +23,6 @@ const SOURCE_ICONS: Record<string, React.ReactNode> = {
   ZILLOW: <Building className="h-4 w-4" />,
   WALK_IN: <Users className="h-4 w-4" />,
   OTHER: <MessageSquare className="h-4 w-4" />,
-};
-
-const SOURCE_LABELS: Record<string, string> = {
-  SMS: "SMS",
-  PHONE: "Phone",
-  APARTMENTS_COM: "Apartments.com",
-  FACEBOOK: "Facebook",
-  ZILLOW: "Zillow",
-  WALK_IN: "Walk-In",
-  OTHER: "Other",
-};
-
-const STATE_COLORS: Record<string, string> = {
-  INQUIRY: "bg-blue-500/20 text-blue-400 border-blue-500/30",
-  QUALIFYING: "bg-indigo-500/20 text-indigo-400 border-indigo-500/30",
-  OFFERING: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30",
-  SOFT_LOCKED: "bg-purple-500/20 text-purple-400 border-purple-500/30",
-  CONFIRMING: "bg-cyan-500/20 text-cyan-400 border-cyan-500/30",
-  SYNCED: "bg-green-500/20 text-green-400 border-green-500/30",
-  CANCELLED: "bg-red-500/20 text-red-400 border-red-500/30",
-  EXPIRED: "bg-gray-500/20 text-gray-400 border-gray-500/30",
-};
-
-const STATE_LABELS: Record<string, string> = {
-  INQUIRY: "Inquiry",
-  QUALIFYING: "Qualifying",
-  OFFERING: "Offering",
-  SOFT_LOCKED: "Soft Locked",
-  CONFIRMING: "Confirming",
-  SYNCED: "Synced",
-  CANCELLED: "Cancelled",
-  EXPIRED: "Expired",
 };
 
 export default function LeadsPage() {

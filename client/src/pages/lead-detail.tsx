@@ -5,15 +5,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, User, Mail, Phone, MessageSquare, Building, Calendar, Clock } from "lucide-react";
 import { format } from "date-fns";
+import { SOURCE_COLORS, STATE_COLORS } from "@/lib/constants";
 
 interface Lead {
   id: string;
   prospectId: string;
-  prospectName: string;
-  prospectPhone: string;
-  prospectEmail: string;
+  prospectName: string | null;
+  prospectPhone: string | null;
+  prospectEmail: string | null;
   source: string;
-  lastMessage: string;
+  lastMessage: string | null;
   currentState: string;
   lastSlotOfferedId: string | null;
   pmsSyncStatus: string;
@@ -25,7 +26,7 @@ interface Lead {
 
 interface Message {
   id: string;
-  leadConversationId: string;
+  conversationId: string;
   direction: "INBOUND" | "OUTBOUND";
   senderType: "PROSPECT" | "AI" | "AGENT";
   content: string;
@@ -37,8 +38,8 @@ interface Unit {
   unitNumber: string;
   propertyId: string;
   status: string;
-  floorPlan: string;
-  currentRent: number;
+  floorPlan: string | null;
+  currentRent: number | null;
 }
 
 interface Agent {
@@ -51,27 +52,6 @@ interface Property {
   id: string;
   name: string;
 }
-
-const SOURCE_COLORS: Record<string, string> = {
-  SMS: "bg-blue-500/10 text-blue-400 border-blue-500/30",
-  PHONE: "bg-green-500/10 text-green-400 border-green-500/30",
-  APARTMENTS_COM: "bg-purple-500/10 text-purple-400 border-purple-500/30",
-  FACEBOOK: "bg-indigo-500/10 text-indigo-400 border-indigo-500/30",
-  ZILLOW: "bg-cyan-500/10 text-cyan-400 border-cyan-500/30",
-  WALK_IN: "bg-yellow-500/10 text-yellow-400 border-yellow-500/30",
-  OTHER: "bg-gray-500/10 text-gray-400 border-gray-500/30",
-};
-
-const STATE_COLORS: Record<string, string> = {
-  INQUIRY: "bg-blue-500/10 text-blue-400 border-blue-500/30",
-  QUALIFYING: "bg-indigo-500/10 text-indigo-400 border-indigo-500/30",
-  OFFERING: "bg-cyan-500/10 text-cyan-400 border-cyan-500/30",
-  SOFT_LOCKED: "bg-yellow-500/10 text-yellow-400 border-yellow-500/30",
-  CONFIRMING: "bg-orange-500/10 text-orange-400 border-orange-500/30",
-  SYNCED: "bg-green-500/10 text-green-400 border-green-500/30",
-  CANCELLED: "bg-red-500/10 text-red-400 border-red-500/30",
-  EXPIRED: "bg-gray-500/10 text-gray-400 border-gray-500/30",
-};
 
 export default function LeadDetailPage() {
   const { id } = useParams<{ id: string }>();

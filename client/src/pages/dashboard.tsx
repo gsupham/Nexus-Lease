@@ -27,11 +27,11 @@ export default function Dashboard() {
     },
   });
 
-  const { data: negotiations } = useQuery({
-    queryKey: ["activeNegotiations"],
+  const { data: softLocks } = useQuery({
+    queryKey: ["softLocks"],
     queryFn: async () => {
-      const res = await fetch("/api/active-negotiations");
-      if (!res.ok) throw new Error("Failed to fetch negotiations");
+      const res = await fetch("/api/soft-locks");
+      if (!res.ok) throw new Error("Failed to fetch soft locks");
       return res.json();
     },
     refetchInterval: 5000,
@@ -56,7 +56,7 @@ export default function Dashboard() {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["activeNegotiations"] });
+      queryClient.invalidateQueries({ queryKey: ["softLocks"] });
       toast.success("Inbound lead simulated");
     },
   });
@@ -177,9 +177,9 @@ export default function Dashboard() {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-muted-foreground mb-1">Active Negotiations</p>
-                <p className="text-3xl font-bold" data-testid="text-active-negotiations">
-                  {negotiations?.length || 0}
+                <p className="text-sm text-muted-foreground mb-1">Active Soft Locks</p>
+                <p className="text-3xl font-bold" data-testid="text-active-soft-locks">
+                  {softLocks?.length || 0}
                 </p>
               </div>
               <Zap className="h-10 w-10 text-chart-3 opacity-50" />
