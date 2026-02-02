@@ -201,7 +201,7 @@ export default function UnitDetail() {
     },
     onSuccess: () => {
       refetchCalendar();
-      queryClient.invalidateQueries({ queryKey: ["activeNegotiations"] });
+      queryClient.invalidateQueries({ queryKey: ["softLocks"] });
       toast.success("Soft lock broken successfully");
     },
   });
@@ -556,7 +556,7 @@ export default function UnitDetail() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Lock className="h-5 w-5" />
-              Active Negotiations
+              Active Soft Locks
             </CardTitle>
           </CardHeader>
           <CardContent>

@@ -15,12 +15,12 @@ interface Property {
   totalCount: number;
 }
 
-interface ActiveNegotiation {
+interface SoftLock {
   id: string;
+  slotId: string;
   prospectId: string;
-  unitId: string;
-  startTimeUtc: string;
-  expiresAtUtc: string;
+  expiresAt: string;
+  createdAt: string;
 }
 
 export default function CalendarView() {
@@ -35,11 +35,11 @@ export default function CalendarView() {
     },
   });
 
-  const { data: negotiations } = useQuery<ActiveNegotiation[]>({
-    queryKey: ["activeNegotiations"],
+  const { data: softLocks } = useQuery<SoftLock[]>({
+    queryKey: ["softLocks"],
     queryFn: async () => {
-      const res = await fetch("/api/active-negotiations");
-      if (!res.ok) throw new Error("Failed to fetch negotiations");
+      const res = await fetch("/api/soft-locks");
+      if (!res.ok) throw new Error("Failed to fetch soft locks");
       return res.json();
     },
     refetchInterval: 5000,
@@ -98,7 +98,7 @@ export default function CalendarView() {
     );
   }
 
-  const activeNegotiationsCount = negotiations?.filter(n => new Date(n.expiresAtUtc) > new Date()).length || 0;
+  const activeSoftLocksCount = softLocks?.filter(n => new Date(n.expiresAt) > new Date()).length || 0;
 
   return (
     <div className="p-8">
@@ -135,7 +135,7 @@ export default function CalendarView() {
           <CardContent className="pt-6">
             <div className="text-center">
               <p className="text-sm text-muted-foreground mb-1">Active Soft Locks</p>
-              <p className="text-3xl font-bold text-accent">{activeNegotiationsCount}</p>
+              <p className="text-3xl font-bold text-accent">{activeSoftLocksCount}</p>
             </div>
           </CardContent>
         </Card>

@@ -96,7 +96,7 @@ export default function Dashboard() {
             <Database className="h-16 w-16 mx-auto mb-4 text-muted-foreground opacity-50" />
             <h2 className="text-2xl font-semibold mb-2">No Data Loaded</h2>
             <p className="text-muted-foreground mb-6 max-w-md mx-auto">
-              Initialize the system with mock data to see properties, units, and active negotiations.
+              Initialize the system with mock data to see properties, units, and availability slots.
             </p>
             <Button
               size="lg"

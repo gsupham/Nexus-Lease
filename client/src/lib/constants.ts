@@ -1,5 +1,3 @@
-import { MessageSquare, Phone, Globe, Facebook, Building, Users, Clock, CheckCircle, XCircle, AlertCircle } from "lucide-react";
-import type { ReactNode } from "react";
 
 export const LEAD_SOURCES = ["SMS", "PHONE", "APARTMENTS_COM", "FACEBOOK", "ZILLOW", "WALK_IN", "OTHER"] as const;
 export type LeadSource = typeof LEAD_SOURCES[number];
