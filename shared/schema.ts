@@ -1,20 +1,25 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, integer, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, integer, pgEnum, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+// Use timestamptz for all datetime fields to prevent timezone drift
+const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
+
 export const unitStatusEnum = pgEnum("unit_status", ["Vacant", "Occupied", "Notice"]);
 export const availabilityStatusEnum = pgEnum("availability_status", ["AVAILABLE", "SOFT_LOCK", "BOOKED", "PMS_BLOCKED"]);
-export const conversationStateEnum = pgEnum("conversation_state", ["INQUIRY", "OFFERING", "SOFT_LOCKED", "CONFIRMED_PENDING_PMS", "CONFIRMED", "CANCELLED", "EXPIRED"]);
+export const conversationStateEnum = pgEnum("conversation_state", ["INQUIRY", "QUALIFYING", "OFFERING", "SOFT_LOCKED", "CONFIRMING", "SYNCED", "CANCELLED", "EXPIRED"]);
 export const leadSourceEnum = pgEnum("lead_source", ["SMS", "PHONE", "APARTMENTS_COM", "FACEBOOK", "ZILLOW", "WALK_IN", "OTHER"]);
 export const messageDirectionEnum = pgEnum("message_direction", ["INBOUND", "OUTBOUND"]);
+export const pmsSyncStatusEnum = pgEnum("pms_sync_status", ["NOT_APPLICABLE", "PENDING", "SYNCED", "FAILED"]);
 
 export const properties = pgTable("properties", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
   address: text("address").notNull(),
   timezone: text("timezone").notNull().default("America/New_York"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
 });
 
 export const units = pgTable("units", {
@@ -29,7 +34,8 @@ export const units = pgTable("units", {
   floorPlan: text("floor_plan"),
   amenities: text("amenities").array(),
   assignedAgentId: varchar("assigned_agent_id").references(() => agents.id, { onDelete: "set null" }),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
 });
 
 export const agents = pgTable("agents", {
@@ -39,29 +45,28 @@ export const agents = pgTable("agents", {
   phone: text("phone"),
   propertyIdLink: varchar("property_id_link").references(() => properties.id, { onDelete: "set null" }),
   calendarUri: text("calendar_uri"),
-  workSchedule: text("work_schedule"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
+  workSchedule: jsonb("work_schedule").$type<Record<string, { start: string; end: string; enabled: boolean }>>(),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
 });
 
 export const availabilityCache = pgTable("availability_cache", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   unitId: varchar("unit_id").notNull().references(() => units.id, { onDelete: "cascade" }),
-  startTimeUtc: timestamp("start_time_utc").notNull(),
-  endTimeUtc: timestamp("end_time_utc").notNull(),
+  startTimeUtc: timestamptz("start_time_utc").notNull(),
+  endTimeUtc: timestamptz("end_time_utc").notNull(),
   status: availabilityStatusEnum("status").notNull(),
   source: text("source").notNull(),
-  expiresAtUtc: timestamp("expires_at_utc"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
+  version: integer("version").notNull().default(1),
+  lockExpiresAt: timestamptz("lock_expires_at"),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
 });
 
-export const activeNegotiations = pgTable("active_negotiations", {
+export const softLocks = pgTable("soft_locks", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  slotId: varchar("slot_id").notNull().references(() => availabilityCache.id, { onDelete: "cascade" }),
   prospectId: text("prospect_id").notNull(),
-  unitId: varchar("unit_id").notNull().references(() => units.id, { onDelete: "cascade" }),
-  startTimeUtc: timestamp("start_time_utc").notNull(),
-  expiresAtUtc: timestamp("expires_at_utc").notNull(),
-  status: availabilityStatusEnum("status").notNull().default("SOFT_LOCK"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
+  expiresAt: timestamptz("expires_at").notNull().default(sql`now() + interval '10 minutes'`),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
 });
 
 export const leadConversations = pgTable("lead_conversations", {
@@ -73,11 +78,12 @@ export const leadConversations = pgTable("lead_conversations", {
   source: leadSourceEnum("source").notNull().default("OTHER"),
   lastMessage: text("last_message"),
   currentState: conversationStateEnum("current_state").notNull().default("INQUIRY"),
-  writeBackSuccess: integer("write_back_success").notNull().default(0),
+  lastSlotOfferedId: varchar("last_slot_offered_id").references(() => availabilityCache.id, { onDelete: "set null" }),
+  pmsSyncStatus: pmsSyncStatusEnum("pms_sync_status").notNull().default("NOT_APPLICABLE"),
   activeUnitId: varchar("active_unit_id").references(() => units.id, { onDelete: "set null" }),
   assignedAgentId: varchar("assigned_agent_id").references(() => agents.id, { onDelete: "set null" }),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
+  updatedAt: timestamptz("updated_at").notNull().defaultNow(),
 });
 
 export const messages = pgTable("messages", {
@@ -86,7 +92,7 @@ export const messages = pgTable("messages", {
   direction: messageDirectionEnum("direction").notNull(),
   content: text("content").notNull(),
   senderType: text("sender_type").notNull().default("AI"),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
 });
 
 export const insertPropertySchema = createInsertSchema(properties).omit({
@@ -109,7 +115,7 @@ export const insertAvailabilityCacheSchema = createInsertSchema(availabilityCach
   createdAt: true,
 });
 
-export const insertActiveNegotiationSchema = createInsertSchema(activeNegotiations).omit({
+export const insertSoftLockSchema = createInsertSchema(softLocks).omit({
   id: true,
   createdAt: true,
 });
@@ -137,8 +143,8 @@ export type Agent = typeof agents.$inferSelect;
 export type InsertAvailabilityCache = z.infer<typeof insertAvailabilityCacheSchema>;
 export type AvailabilityCache = typeof availabilityCache.$inferSelect;
 
-export type InsertActiveNegotiation = z.infer<typeof insertActiveNegotiationSchema>;
-export type ActiveNegotiation = typeof activeNegotiations.$inferSelect;
+export type InsertSoftLock = z.infer<typeof insertSoftLockSchema>;
+export type SoftLock = typeof softLocks.$inferSelect;
 
 export type InsertLeadConversation = z.infer<typeof insertLeadConversationSchema>;
 export type LeadConversation = typeof leadConversations.$inferSelect;

@@ -15,7 +15,8 @@ interface Lead {
   source: string;
   lastMessage: string;
   currentState: string;
-  writeBackSuccess: number;
+  lastSlotOfferedId: string | null;
+  pmsSyncStatus: string;
   activeUnitId: string | null;
   assignedAgentId: string | null;
   createdAt: string;
@@ -63,10 +64,11 @@ const SOURCE_COLORS: Record<string, string> = {
 
 const STATE_COLORS: Record<string, string> = {
   INQUIRY: "bg-blue-500/10 text-blue-400 border-blue-500/30",
+  QUALIFYING: "bg-indigo-500/10 text-indigo-400 border-indigo-500/30",
   OFFERING: "bg-cyan-500/10 text-cyan-400 border-cyan-500/30",
   SOFT_LOCKED: "bg-yellow-500/10 text-yellow-400 border-yellow-500/30",
-  CONFIRMED_PENDING_PMS: "bg-orange-500/10 text-orange-400 border-orange-500/30",
-  CONFIRMED: "bg-green-500/10 text-green-400 border-green-500/30",
+  CONFIRMING: "bg-orange-500/10 text-orange-400 border-orange-500/30",
+  SYNCED: "bg-green-500/10 text-green-400 border-green-500/30",
   CANCELLED: "bg-red-500/10 text-red-400 border-red-500/30",
   EXPIRED: "bg-gray-500/10 text-gray-400 border-gray-500/30",
 };
@@ -241,12 +243,32 @@ export default function LeadDetailPage() {
             </CardContent>
           </Card>
 
-          {lead.writeBackSuccess === 1 && (
+          {lead.pmsSyncStatus === "SYNCED" && (
             <Card className="border-green-500/30">
               <CardContent className="pt-6">
                 <div className="flex items-center gap-2 text-green-400">
                   <Calendar className="h-5 w-5" />
-                  <span className="font-medium">PMS Write-back Successful</span>
+                  <span className="font-medium">PMS Synced</span>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+          {lead.pmsSyncStatus === "PENDING" && (
+            <Card className="border-yellow-500/30">
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-2 text-yellow-400">
+                  <Clock className="h-5 w-5" />
+                  <span className="font-medium">PMS Sync Pending</span>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+          {lead.pmsSyncStatus === "FAILED" && (
+            <Card className="border-red-500/30">
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-2 text-red-400">
+                  <Clock className="h-5 w-5" />
+                  <span className="font-medium">PMS Sync Failed</span>
                 </div>
               </CardContent>
             </Card>

@@ -105,11 +105,11 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/active-negotiations", async (req, res) => {
+  app.get("/api/soft-locks", async (req, res) => {
     try {
-      const unitId = req.query.unitId as string | undefined;
-      const negotiations = await storage.getActiveNegotiations(unitId);
-      res.json(negotiations);
+      const slotId = req.query.slotId as string | undefined;
+      const locks = await storage.getSoftLocks(slotId);
+      res.json(locks);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -122,11 +122,10 @@ export async function registerRoutes(
       const endTime = req.query.endTime ? new Date(req.query.endTime as string) : new Date(startTime.getTime() + 30 * 24 * 60 * 60 * 1000);
 
       const availability = await storage.getAvailabilityForUnit(unitId, startTime, endTime);
-      const negotiations = await storage.getActiveNegotiations(unitId);
 
       res.json({
         availability,
-        negotiations,
+        softLocks: [],
       });
     } catch (error: any) {
       res.status(500).json({ error: error.message });

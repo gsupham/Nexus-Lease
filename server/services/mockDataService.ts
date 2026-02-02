@@ -20,7 +20,7 @@ const PROPERTY_NAMES = [
 const UNIT_STATUSES: Array<"Vacant" | "Occupied" | "Notice"> = ["Vacant", "Occupied", "Notice"];
 
 const LEAD_SOURCES = ["SMS", "PHONE", "APARTMENTS_COM", "FACEBOOK", "ZILLOW", "WALK_IN", "OTHER"] as const;
-const LEAD_STATES = ["INQUIRY", "OFFERING", "SOFT_LOCKED", "CONFIRMED_PENDING_PMS", "CONFIRMED", "CANCELLED", "EXPIRED"] as const;
+const LEAD_STATES = ["INQUIRY", "QUALIFYING", "OFFERING", "SOFT_LOCKED", "CONFIRMING", "SYNCED", "CANCELLED", "EXPIRED"] as const;
 
 const FIRST_NAMES = ["Michael", "Jennifer", "David", "Sarah", "James", "Emily", "Robert", "Jessica", "Daniel", "Ashley"];
 const LAST_NAMES = ["Garcia", "Martinez", "Johnson", "Williams", "Brown", "Davis", "Miller", "Wilson", "Anderson", "Taylor"];
@@ -81,7 +81,7 @@ export async function seedMockData() {
         phone: `+1${randomInt(200, 999)}${randomInt(100, 999)}${randomInt(1000, 9999)}`,
         propertyIdLink: createdProperty.id,
         calendarUri: null,
-        workSchedule: JSON.stringify(workSchedule),
+        workSchedule: workSchedule,
       };
       await storage.createAgent(agent);
     }
@@ -130,7 +130,6 @@ export async function seedMockData() {
           endTimeUtc: endDate,
           status: Math.random() > 0.7 ? "BOOKED" : "AVAILABLE",
           source: "PMS",
-          expiresAtUtc: null,
         };
         await storage.createAvailabilityEntry(availEntry);
       }
@@ -175,7 +174,7 @@ async function seedMockLeads() {
       source,
       lastMessage: randomChoice(INITIAL_MESSAGES),
       currentState: state,
-      writeBackSuccess: state === "CONFIRMED" ? 1 : 0,
+      pmsSyncStatus: state === "SYNCED" ? "SYNCED" : "NOT_APPLICABLE",
       activeUnitId: targetUnit?.id || null,
       assignedAgentId: assignedAgent?.id || null,
     };
@@ -224,7 +223,7 @@ export async function simulateInboundLead() {
     source,
     lastMessage: message,
     currentState: "INQUIRY",
-    writeBackSuccess: 0,
+    pmsSyncStatus: "NOT_APPLICABLE",
     activeUnitId: targetUnit.id,
   });
 
@@ -254,7 +253,6 @@ export async function simulateRandomPMSUpdate() {
     endTimeUtc: endDate,
     status: "PMS_BLOCKED",
     source: "PMS_EXTERNAL",
-    expiresAtUtc: null,
   };
 
   await storage.createAvailabilityEntry(availEntry);

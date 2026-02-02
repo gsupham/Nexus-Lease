@@ -51,20 +51,22 @@ const SOURCE_LABELS: Record<string, string> = {
 
 const STATE_COLORS: Record<string, string> = {
   INQUIRY: "bg-blue-500/20 text-blue-400 border-blue-500/30",
+  QUALIFYING: "bg-indigo-500/20 text-indigo-400 border-indigo-500/30",
   OFFERING: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30",
   SOFT_LOCKED: "bg-purple-500/20 text-purple-400 border-purple-500/30",
-  CONFIRMED_PENDING_PMS: "bg-cyan-500/20 text-cyan-400 border-cyan-500/30",
-  CONFIRMED: "bg-green-500/20 text-green-400 border-green-500/30",
+  CONFIRMING: "bg-cyan-500/20 text-cyan-400 border-cyan-500/30",
+  SYNCED: "bg-green-500/20 text-green-400 border-green-500/30",
   CANCELLED: "bg-red-500/20 text-red-400 border-red-500/30",
   EXPIRED: "bg-gray-500/20 text-gray-400 border-gray-500/30",
 };
 
 const STATE_LABELS: Record<string, string> = {
   INQUIRY: "Inquiry",
+  QUALIFYING: "Qualifying",
   OFFERING: "Offering",
   SOFT_LOCKED: "Soft Locked",
-  CONFIRMED_PENDING_PMS: "Pending PMS",
-  CONFIRMED: "Confirmed",
+  CONFIRMING: "Confirming",
+  SYNCED: "Synced",
   CANCELLED: "Cancelled",
   EXPIRED: "Expired",
 };
@@ -94,8 +96,8 @@ export default function LeadsPage() {
     },
   });
 
-  const activeLeads = stats ? (stats.byState["INQUIRY"] || 0) + (stats.byState["OFFERING"] || 0) + (stats.byState["SOFT_LOCKED"] || 0) : 0;
-  const confirmedLeads = stats?.byState["CONFIRMED"] || 0;
+  const activeLeads = stats ? (stats.byState["INQUIRY"] || 0) + (stats.byState["QUALIFYING"] || 0) + (stats.byState["OFFERING"] || 0) + (stats.byState["SOFT_LOCKED"] || 0) + (stats.byState["CONFIRMING"] || 0) : 0;
+  const confirmedLeads = stats?.byState["SYNCED"] || 0;
 
   if (statsLoading || leadsLoading) {
     return (

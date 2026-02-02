@@ -3,10 +3,10 @@ import {
   type Unit, type InsertUnit,
   type Agent, type InsertAgent,
   type AvailabilityCache, type InsertAvailabilityCache,
-  type ActiveNegotiation, type InsertActiveNegotiation,
+  type SoftLock, type InsertSoftLock,
   type LeadConversation, type InsertLeadConversation,
   type Message, type InsertMessage,
-  properties, units, agents, availabilityCache, activeNegotiations, leadConversations, messages
+  properties, units, agents, availabilityCache, softLocks, leadConversations, messages
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
@@ -39,15 +39,14 @@ export interface IStorage {
   
   createAvailabilityEntry(entry: InsertAvailabilityCache): Promise<AvailabilityCache>;
   getAvailabilityForUnit(unitId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]>;
-  expireSoftLocks(): Promise<void>;
+  expireSlotLocks(): Promise<void>;
   deleteAvailabilityEntry(id: string): Promise<boolean>;
   
-  createActiveNegotiation(negotiation: InsertActiveNegotiation): Promise<ActiveNegotiation>;
-  getActiveNegotiations(unitId?: string): Promise<ActiveNegotiation[]>;
-  getActiveNegotiationById(id: string): Promise<ActiveNegotiation | undefined>;
-  expireActiveNegotiations(): Promise<void>;
-  deleteActiveNegotiation(id: string): Promise<boolean>;
-  deleteAvailabilityBySoftLockSource(unitId: string, startTimeUtc: Date, source: string): Promise<boolean>;
+  createSoftLock(lock: InsertSoftLock): Promise<SoftLock>;
+  getSoftLocks(slotId?: string): Promise<SoftLock[]>;
+  getSoftLockById(id: string): Promise<SoftLock | undefined>;
+  expireSoftLocks(): Promise<void>;
+  deleteSoftLock(id: string): Promise<boolean>;
   
   createOrUpdateLeadConversation(conversation: InsertLeadConversation): Promise<LeadConversation>;
   getLeadConversation(prospectId: string): Promise<LeadConversation | undefined>;
@@ -138,13 +137,14 @@ export class DbStorage implements IStorage {
       );
   }
 
-  async expireSoftLocks(): Promise<void> {
+  async expireSlotLocks(): Promise<void> {
     await db
-      .delete(availabilityCache)
+      .update(availabilityCache)
+      .set({ status: "AVAILABLE", lockExpiresAt: null })
       .where(
         and(
           eq(availabilityCache.status, "SOFT_LOCK"),
-          lte(availabilityCache.expiresAtUtc, sql`NOW()`)
+          lte(availabilityCache.lockExpiresAt, sql`NOW()`)
         )
       );
   }
@@ -154,45 +154,31 @@ export class DbStorage implements IStorage {
     return result.length > 0;
   }
 
-  async createActiveNegotiation(negotiation: InsertActiveNegotiation): Promise<ActiveNegotiation> {
-    const [result] = await db.insert(activeNegotiations).values(negotiation).returning();
+  async createSoftLock(lock: InsertSoftLock): Promise<SoftLock> {
+    const [result] = await db.insert(softLocks).values(lock).returning();
     return result;
   }
 
-  async getActiveNegotiations(unitId?: string): Promise<ActiveNegotiation[]> {
-    if (unitId) {
-      return await db.select().from(activeNegotiations).where(eq(activeNegotiations.unitId, unitId));
+  async getSoftLocks(slotId?: string): Promise<SoftLock[]> {
+    if (slotId) {
+      return await db.select().from(softLocks).where(eq(softLocks.slotId, slotId));
     }
-    return await db.select().from(activeNegotiations);
+    return await db.select().from(softLocks);
   }
 
-  async expireActiveNegotiations(): Promise<void> {
-    await db
-      .delete(activeNegotiations)
-      .where(lte(activeNegotiations.expiresAtUtc, sql`NOW()`));
-  }
-
-  async deleteActiveNegotiation(id: string): Promise<boolean> {
-    const result = await db.delete(activeNegotiations).where(eq(activeNegotiations.id, id)).returning();
-    return result.length > 0;
-  }
-
-  async getActiveNegotiationById(id: string): Promise<ActiveNegotiation | undefined> {
-    const [result] = await db.select().from(activeNegotiations).where(eq(activeNegotiations.id, id));
+  async getSoftLockById(id: string): Promise<SoftLock | undefined> {
+    const [result] = await db.select().from(softLocks).where(eq(softLocks.id, id));
     return result;
   }
 
-  async deleteAvailabilityBySoftLockSource(unitId: string, startTimeUtc: Date, source: string): Promise<boolean> {
-    const result = await db
-      .delete(availabilityCache)
-      .where(
-        and(
-          eq(availabilityCache.unitId, unitId),
-          eq(availabilityCache.startTimeUtc, startTimeUtc),
-          eq(availabilityCache.source, source)
-        )
-      )
-      .returning();
+  async expireSoftLocks(): Promise<void> {
+    await db
+      .delete(softLocks)
+      .where(lte(softLocks.expiresAt, sql`NOW()`));
+  }
+
+  async deleteSoftLock(id: string): Promise<boolean> {
+    const result = await db.delete(softLocks).where(eq(softLocks.id, id)).returning();
     return result.length > 0;
   }
 
@@ -275,13 +261,14 @@ export class DbStorage implements IStorage {
         name: properties.name,
         address: properties.address,
         timezone: properties.timezone,
+        metadata: properties.metadata,
         createdAt: properties.createdAt,
         vacantCount: sql<number>`COUNT(CASE WHEN ${units.status} = 'Vacant' THEN 1 END)`,
         totalCount: sql<number>`COUNT(${units.id})`,
       })
       .from(properties)
       .leftJoin(units, eq(properties.id, units.propertyId))
-      .groupBy(properties.id);
+      .groupBy(properties.id, properties.metadata);
 
     return result.map(row => ({
       ...row,
