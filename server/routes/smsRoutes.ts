@@ -3,7 +3,7 @@ import twilio from "twilio";
 import { storage } from "../storage";
 import { sendSMS, getTwilioAuthToken } from "../services/twilioClient";
 import { generateAIResponse } from "../services/aiCoordinator";
-import { sendSuccess, asyncHandler } from "../lib/apiHelpers";
+import { sendSuccess, sendError, asyncHandler } from "../lib/apiHelpers";
 
 const ALLOW_DEV_BYPASS = process.env.TWILIO_BYPASS_VALIDATION === "true";
 
@@ -21,6 +21,8 @@ interface TwilioInboundBody {
 }
 
 export function registerSmsRoutes(app: Express): void {
+  // NOTE: SMS inbound is a Twilio webhook that must return TwiML (XML), not JSON.
+  // This endpoint intentionally doesn't use asyncHandler/sendError pattern.
   app.post("/api/sms/inbound", async (req: Request, res: Response) => {
     try {
       const twilioSignature = req.headers["x-twilio-signature"] as string;

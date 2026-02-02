@@ -119,3 +119,29 @@ Dashboard → Leads → Calendar → Properties → Agents (collapsible sidebar)
 - `connect-pg-simple`: PostgreSQL session store
 - `date-fns`: Timezone-aware date handling
 - Radix UI primitives: Accessible component foundations
+
+## Development Patterns
+
+### API Response Handling
+- All JSON API routes use `asyncHandler` wrapper from `server/lib/apiHelpers.ts`
+- Success responses use `sendSuccess(res, data, status?)`
+- Error responses use `sendError(res, message, status?)` or `sendValidationError(res, errors)`
+- Exception: Twilio webhooks return TwiML (XML) and use manual handling
+
+### Request Validation
+- All mutating endpoints use Zod schemas for validation
+- Schemas with transforms (e.g., date parsing) use `safeParse` + `formatZodErrors`
+- Simple schemas without transforms can use `validateBody` helper
+- Validation errors return `{ error: "Validation failed", errors: [{field, message}] }`
+
+### Storage Layer
+- All database operations go through `IStorage` interface in `server/storage.ts`
+- Business logic should NOT import `db` directly
+- Use `storage.confirmBookingTransaction()` for atomic booking operations
+- Transaction methods encapsulate multi-table operations
+
+### Frontend Types
+- Client-side interfaces differ from server types because:
+  - JSON serialization converts Date objects to strings
+  - API responses include computed fields (e.g., vacantCount, totalCount)
+- Client interfaces are defined locally in page components
