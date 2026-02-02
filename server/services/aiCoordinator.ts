@@ -1,5 +1,4 @@
 import OpenAI from "openai";
-import { storage } from "../storage";
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -80,23 +79,4 @@ function buildContextMessage(context: ConversationContext): string {
   
   msg += `\n[END CONTEXT - Respond naturally to the conversation below]`;
   return msg;
-}
-
-export async function getConversationContext(prospectPhone: string): Promise<ConversationContext | null> {
-  const conversation = await storage.getLeadConversation(prospectPhone);
-  if (!conversation) return null;
-
-  const messages = await storage.getMessagesForConversation(conversation.id);
-  const messageHistory = messages.map(m => ({
-    role: (m.direction === "INBOUND" ? "user" : "assistant") as "user" | "assistant",
-    content: m.content,
-  }));
-
-  return {
-    conversationId: conversation.id,
-    prospectName: conversation.prospectName,
-    prospectPhone: conversation.prospectPhone,
-    currentState: conversation.currentState,
-    messageHistory,
-  };
 }

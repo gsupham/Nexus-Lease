@@ -79,9 +79,17 @@ Dashboard → Leads → Calendar → Properties → Agents (collapsible sidebar)
 - **PostgreSQL**: Primary database (connection via `DATABASE_URL` environment variable)
 - **Drizzle ORM**: Type-safe database queries and schema management
 
-### Third-Party Services (Planned)
-- **LLM Integration**: GPT-4o for AI coordinator (handles SMS-style prospect interactions)
+### Third-Party Services
+- **Twilio**: SMS inbound/outbound via Replit connector (signature validation for webhook security)
+- **OpenAI**: GPT-5.2 via Replit AI Integrations for AI coordinator (handles prospect conversations)
 - **PMS Integrations**: Adapter pattern ready for Yardi and other property management systems
+
+### SMS Integration Architecture
+- **Webhook Endpoint**: `POST /api/sms/inbound` receives Twilio webhooks with signature validation
+- **AI Coordinator**: `server/services/aiCoordinator.ts` generates contextual responses using OpenAI
+- **Twilio Client**: `server/services/twilioClient.ts` handles outbound SMS using Replit connector credentials
+- **MMS Support**: Messages table includes `mediaUrls` array and `twilioMessageSid` for media attachments
+- **Security**: Webhook signature validation is mandatory in production; dev bypass requires explicit `TWILIO_BYPASS_VALIDATION=true`
 
 ### Key NPM Packages
 - `drizzle-orm` / `drizzle-zod`: Database ORM and Zod schema generation

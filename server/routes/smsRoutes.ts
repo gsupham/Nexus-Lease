@@ -2,7 +2,9 @@ import type { Express, Request, Response } from "express";
 import twilio from "twilio";
 import { storage } from "../storage";
 import { sendSMS, getTwilioAuthToken } from "../services/twilioClient";
-import { generateAIResponse, getConversationContext } from "../services/aiCoordinator";
+import { generateAIResponse } from "../services/aiCoordinator";
+
+const ALLOW_DEV_BYPASS = process.env.TWILIO_BYPASS_VALIDATION === "true";
 
 interface TwilioInboundBody {
   MessageSid: string;
@@ -23,11 +25,11 @@ export function registerSmsRoutes(app: Express): void {
       const twilioSignature = req.headers["x-twilio-signature"] as string;
       
       if (!twilioSignature) {
-        console.warn("Missing Twilio signature");
+        console.warn("[SMS] Missing Twilio signature");
         return res.status(403).json({ error: "Missing signature" });
       }
 
-      let isValid = true;
+      let isValid = false;
       try {
         const { authToken } = await getTwilioAuthToken();
         const protocol = req.headers["x-forwarded-proto"] || req.protocol;
@@ -36,12 +38,17 @@ export function registerSmsRoutes(app: Express): void {
         
         isValid = twilio.validateRequest(authToken, twilioSignature, url, req.body);
       } catch (validationError) {
-        console.warn("Twilio validation error (proceeding anyway for dev):", validationError);
+        console.error("[SMS] Twilio validation error:", validationError);
+        isValid = false;
       }
 
-      if (!isValid && process.env.NODE_ENV === "production") {
-        console.warn("Invalid Twilio signature");
-        return res.status(403).json({ error: "Invalid signature" });
+      if (!isValid) {
+        if (ALLOW_DEV_BYPASS && process.env.NODE_ENV !== "production") {
+          console.warn("[SMS] Bypassing validation in dev mode (TWILIO_BYPASS_VALIDATION=true)");
+        } else {
+          console.warn("[SMS] Invalid Twilio signature - rejecting request");
+          return res.status(403).json({ error: "Invalid signature" });
+        }
       }
 
       const body = req.body as TwilioInboundBody;
@@ -80,26 +87,50 @@ export function registerSmsRoutes(app: Express): void {
         twilioMessageSid: messageSid,
       });
 
-      const context = await getConversationContext(fromNumber);
+      await storage.createOrUpdateLeadConversation({
+        prospectId: fromNumber,
+        prospectPhone: fromNumber,
+        source: "SMS",
+        currentState: conversation.currentState,
+        lastMessage: messageBody,
+      });
+
+      const existingMessages = await storage.getMessagesForConversation(conversation.id);
+      const messageHistory = existingMessages.map(m => ({
+        role: (m.direction === "INBOUND" ? "user" : "assistant") as "user" | "assistant",
+        content: m.content,
+      }));
+
+      const context = {
+        conversationId: conversation.id,
+        prospectName: conversation.prospectName,
+        prospectPhone: conversation.prospectPhone,
+        currentState: conversation.currentState,
+        messageHistory,
+      };
       
-      if (context) {
-        context.messageHistory.push({ role: "user", content: messageBody });
-        
-        const aiResponse = await generateAIResponse(context);
+      const aiResponse = await generateAIResponse(context);
 
-        await storage.createMessage({
-          conversationId: conversation.id,
-          direction: "OUTBOUND",
-          content: aiResponse,
-          senderType: "AI",
-        });
+      await storage.createMessage({
+        conversationId: conversation.id,
+        direction: "OUTBOUND",
+        content: aiResponse,
+        senderType: "AI",
+      });
 
-        try {
-          const outboundSid = await sendSMS(fromNumber, aiResponse);
-          console.log(`[SMS] Sent response to ${fromNumber}, SID: ${outboundSid}`);
-        } catch (smsError) {
-          console.error(`[SMS] Failed to send response to ${fromNumber}:`, smsError);
-        }
+      await storage.createOrUpdateLeadConversation({
+        prospectId: fromNumber,
+        prospectPhone: fromNumber,
+        source: "SMS",
+        currentState: conversation.currentState,
+        lastMessage: aiResponse,
+      });
+
+      try {
+        const outboundSid = await sendSMS(fromNumber, aiResponse);
+        console.log(`[SMS] Sent response to ${fromNumber}, SID: ${outboundSid}`);
+      } catch (smsError) {
+        console.error(`[SMS] Failed to send response to ${fromNumber}:`, smsError);
       }
 
       res.set("Content-Type", "text/xml");
