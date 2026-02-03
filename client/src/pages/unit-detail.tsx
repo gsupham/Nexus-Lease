@@ -89,18 +89,20 @@ interface Appointment {
   softLockExpiresAt: string | null;
 }
 
-function useCountdown(targetDate: Date | null) {
+function useCountdown(targetTimestamp: string | null) {
   const [remaining, setRemaining] = useState({ minutes: 0, seconds: 0, expired: true });
 
   useEffect(() => {
-    if (!targetDate) {
+    if (!targetTimestamp) {
       setRemaining({ minutes: 0, seconds: 0, expired: true });
       return;
     }
 
+    const targetTime = new Date(targetTimestamp).getTime();
+
     const update = () => {
       const now = Date.now();
-      const diff = targetDate.getTime() - now;
+      const diff = targetTime - now;
       if (diff <= 0) {
         setRemaining({ minutes: 0, seconds: 0, expired: true });
       } else {
@@ -115,13 +117,13 @@ function useCountdown(targetDate: Date | null) {
     update();
     const interval = setInterval(update, 1000);
     return () => clearInterval(interval);
-  }, [targetDate]);
+  }, [targetTimestamp]);
 
   return remaining;
 }
 
 function CountdownBadge({ expiresAt }: { expiresAt: string }) {
-  const { minutes, seconds, expired } = useCountdown(new Date(expiresAt));
+  const { minutes, seconds, expired } = useCountdown(expiresAt);
   
   if (expired) return null;
   
@@ -134,7 +136,7 @@ function CountdownBadge({ expiresAt }: { expiresAt: string }) {
 }
 
 function SlotCountdown({ expiresAt, onBreak, testId }: { expiresAt: string; onBreak?: () => void; testId: string }) {
-  const { minutes, seconds, expired } = useCountdown(new Date(expiresAt));
+  const { minutes, seconds, expired } = useCountdown(expiresAt);
   
   if (expired) return null;
   
