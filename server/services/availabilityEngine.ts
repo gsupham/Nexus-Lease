@@ -94,9 +94,9 @@ export class AvailabilityEngine {
   async expireSoftLocks() {
     const expiredLocks = await storage.getExpiredSoftLocks();
     for (const lock of expiredLocks) {
-      await storage.deleteAvailabilityEntry(lock.slotId);
+      await storage.updateAvailabilityEntryStatus(lock.slotId, "AVAILABLE");
       await storage.deleteSoftLock(lock.id);
-      console.log(`🧹 Expired soft lock ${lock.id} and slot ${lock.slotId} cleaned up`);
+      console.log(`🧹 Expired soft lock ${lock.id} - slot ${lock.slotId} returned to AVAILABLE`);
     }
     if (expiredLocks.length > 0) {
       console.log(`🧹 Cleaned up ${expiredLocks.length} expired soft locks`);
