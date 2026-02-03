@@ -134,6 +134,51 @@ export async function registerRoutes(
     sendSuccess(res, result);
   }));
 
+  const manualBookingSchema = z.object({
+    unitId: z.string(),
+    startTimeUtc: z.string().transform(s => new Date(s)),
+    endTimeUtc: z.string().transform(s => new Date(s)),
+    prospectName: z.string().min(1, "Prospect name is required"),
+    prospectPhone: z.string().min(1, "Prospect phone is required"),
+    prospectEmail: z.string().optional(),
+    assignedAgentId: z.string().optional(),
+  });
+
+  app.post("/api/availability/manual-book", asyncHandler(async (req, res) => {
+    const parsed = manualBookingSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendValidationError(res, formatZodErrors(parsed.error.errors));
+    }
+    const { unitId, startTimeUtc, endTimeUtc, prospectName, prospectPhone, prospectEmail, assignedAgentId } = parsed.data;
+    
+    const prospectId = `manual-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    
+    const softLockResult = await availabilityEngine.requestSoftLock(prospectId, unitId, startTimeUtc, endTimeUtc);
+    
+    if (!softLockResult.success) {
+      return sendError(res, softLockResult.reason || "Time slot not available");
+    }
+    
+    await storage.createOrUpdateLeadConversation({
+      prospectId,
+      prospectName,
+      prospectPhone,
+      prospectEmail: prospectEmail || null,
+      source: "WALK_IN",
+      currentState: "SOFT_LOCKED",
+      activeUnitId: unitId,
+      assignedAgentId: assignedAgentId || null,
+      lastSlotOfferedId: softLockResult.lockId ? undefined : undefined,
+    });
+    
+    sendSuccess(res, { 
+      success: true, 
+      prospectId, 
+      softLockId: softLockResult.lockId,
+      expiresAt: softLockResult.expiresAt
+    }, 201);
+  }));
+
   app.delete("/api/availability/soft-lock/:lockId", asyncHandler(async (req, res) => {
     const { lockId } = req.params;
     const success = await availabilityEngine.breakSoftLock(lockId);

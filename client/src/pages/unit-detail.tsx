@@ -170,6 +170,16 @@ export default function UnitDetail() {
   const [appointmentDialogOpen, setAppointmentDialogOpen] = useState(false);
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
   const [slotEndTime, setSlotEndTime] = useState("");
+  const [bookingDialogOpen, setBookingDialogOpen] = useState(false);
+  const [bookingSlotStart, setBookingSlotStart] = useState<Date | null>(null);
+  const [bookingSlotEnd, setBookingSlotEnd] = useState<Date | null>(null);
+  const [prospectName, setProspectName] = useState("");
+  const [prospectPhone, setProspectPhone] = useState("");
+  const [prospectEmail, setProspectEmail] = useState("");
+  const [lastCreatedSoftLockId, setLastCreatedSoftLockId] = useState<string | null>(null);
+  const [lastCreatedProspectId, setLastCreatedProspectId] = useState<string | null>(null);
+  const [selectedSoftLockId, setSelectedSoftLockId] = useState<string | null>(null);
+  const [selectedProspectId, setSelectedProspectId] = useState<string | null>(null);
 
   const { data: unit, isLoading: unitLoading } = useQuery<Unit>({
     queryKey: ["unit", id],
@@ -299,6 +309,60 @@ export default function UnitDetail() {
       setSlotStartTime("");
       setSlotEndTime("");
       toast.success("Available time slot created");
+    },
+  });
+
+  const createManualBookingMutation = useMutation({
+    mutationFn: async (data: { unitId: string; startTimeUtc: string; endTimeUtc: string; prospectName: string; prospectPhone: string; prospectEmail?: string }): Promise<{ success: boolean; prospectId: string; softLockId: string; expiresAt: string }> => {
+      const res = await fetch("/api/availability/manual-book", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to reserve appointment");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      setLastCreatedSoftLockId(data.softLockId);
+      setLastCreatedProspectId(data.prospectId);
+      refetchCalendar();
+      queryClient.invalidateQueries({ queryKey: ["calendar"] });
+      queryClient.invalidateQueries({ queryKey: ["appointments"] });
+      queryClient.invalidateQueries({ queryKey: ["softLocks"] });
+      setBookingDialogOpen(false);
+      setProspectName("");
+      setProspectPhone("");
+      setProspectEmail("");
+      toast.success("Appointment reserved - 10 minute hold active");
+    },
+    onError: (error: Error) => {
+      toast.error(error.message);
+    },
+  });
+
+  const confirmBookingMutation = useMutation({
+    mutationFn: async (data: { softLockId: string; prospectId: string; prospectName?: string; prospectPhone?: string }) => {
+      const res = await fetch("/api/availability/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to confirm booking");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      refetchCalendar();
+      queryClient.invalidateQueries({ queryKey: ["calendar"] });
+      queryClient.invalidateQueries({ queryKey: ["appointments"] });
+      queryClient.invalidateQueries({ queryKey: ["softLocks"] });
+      setAppointmentDialogOpen(false);
+      toast.success("Booking confirmed!");
     },
   });
 
@@ -636,13 +700,24 @@ export default function UnitDetail() {
                   </div>
                   {days.map((day, dayIdx) => {
                     const slot = getSlotStatus(day, hour);
-                    const isClickable = slot.status === "BOOKED" || slot.status === "SOFT_LOCK";
+                    const isClickable = slot.status === "BOOKED" || slot.status === "SOFT_LOCK" || slot.status === "AVAILABLE";
+                    const slotStart = addHours(startOfDay(day), hour);
+                    const slotEnd = addHours(slotStart, 1);
                     return (
                       <div
                         key={dayIdx}
                         onClick={() => {
-                          if (isClickable && slot.slotId) {
+                          if (slot.status === "AVAILABLE") {
+                            setBookingSlotStart(slotStart);
+                            setBookingSlotEnd(slotEnd);
+                            setProspectName("");
+                            setProspectPhone("");
+                            setProspectEmail("");
+                            setBookingDialogOpen(true);
+                          } else if ((slot.status === "BOOKED" || slot.status === "SOFT_LOCK") && slot.slotId) {
                             setSelectedSlotId(slot.slotId);
+                            setSelectedSoftLockId(slot.lockId);
+                            setSelectedProspectId(slot.prospectId);
                             setAppointmentDialogOpen(true);
                           }
                         }}
@@ -814,6 +889,38 @@ export default function UnitDetail() {
                   </Link>
                 </div>
               )}
+
+              {selectedAppointment.status === "SOFT_LOCK" && selectedSoftLockId && selectedProspectId && (
+                <div className="pt-2 border-t flex gap-2">
+                  <Button 
+                    className="flex-1"
+                    onClick={() => {
+                      confirmBookingMutation.mutate({
+                        softLockId: selectedSoftLockId,
+                        prospectId: selectedProspectId,
+                        prospectName: selectedAppointment.prospectName || undefined,
+                        prospectPhone: selectedAppointment.prospectPhone || undefined,
+                      });
+                    }}
+                    disabled={confirmBookingMutation.isPending}
+                    data-testid="button-confirm-booking"
+                  >
+                    {confirmBookingMutation.isPending ? "Confirming..." : "Confirm Booking"}
+                  </Button>
+                  <Button 
+                    variant="outline"
+                    onClick={() => {
+                      breakLockMutation.mutate(selectedSoftLockId);
+                      setAppointmentDialogOpen(false);
+                    }}
+                    disabled={breakLockMutation.isPending}
+                    data-testid="button-release-lock"
+                  >
+                    <Unlock className="mr-2 h-4 w-4" />
+                    Release
+                  </Button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="py-8 text-center text-muted-foreground">
@@ -821,6 +928,95 @@ export default function UnitDetail() {
               <p className="text-sm mt-2">This may be a manually created booking without linked prospect data.</p>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={bookingDialogOpen} onOpenChange={setBookingDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Plus className="h-5 w-5" />
+              Book Appointment
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 pt-2">
+            {bookingSlotStart && bookingSlotEnd && (
+              <div className="p-3 rounded-lg bg-muted/50">
+                <p className="text-sm text-muted-foreground mb-1">Time Slot</p>
+                <p className="font-semibold">
+                  {format(bookingSlotStart, "EEEE, MMM d, yyyy")}
+                </p>
+                <p className="text-sm">
+                  {format(bookingSlotStart, "h:mm a")} - {format(bookingSlotEnd, "h:mm a")}
+                </p>
+              </div>
+            )}
+
+            <div className="space-y-3">
+              <div>
+                <Label htmlFor="prospect-name">Prospect Name *</Label>
+                <Input
+                  id="prospect-name"
+                  value={prospectName}
+                  onChange={(e) => setProspectName(e.target.value)}
+                  placeholder="John Smith"
+                  data-testid="input-prospect-name"
+                />
+              </div>
+              <div>
+                <Label htmlFor="prospect-phone">Phone Number *</Label>
+                <Input
+                  id="prospect-phone"
+                  value={prospectPhone}
+                  onChange={(e) => setProspectPhone(e.target.value)}
+                  placeholder="+1 555-123-4567"
+                  data-testid="input-prospect-phone"
+                />
+              </div>
+              <div>
+                <Label htmlFor="prospect-email">Email (optional)</Label>
+                <Input
+                  id="prospect-email"
+                  type="email"
+                  value={prospectEmail}
+                  onChange={(e) => setProspectEmail(e.target.value)}
+                  placeholder="john@example.com"
+                  data-testid="input-prospect-email"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <Button
+                className="flex-1"
+                onClick={() => {
+                  if (!prospectName.trim() || !prospectPhone.trim() || !bookingSlotStart || !bookingSlotEnd || !id) {
+                    toast.error("Please enter prospect name and phone number");
+                    return;
+                  }
+                  createManualBookingMutation.mutate({
+                    unitId: id,
+                    startTimeUtc: bookingSlotStart.toISOString(),
+                    endTimeUtc: bookingSlotEnd.toISOString(),
+                    prospectName: prospectName.trim(),
+                    prospectPhone: prospectPhone.trim(),
+                    prospectEmail: prospectEmail.trim() || undefined,
+                  });
+                }}
+                disabled={createManualBookingMutation.isPending}
+                data-testid="button-reserve-appointment"
+              >
+                {createManualBookingMutation.isPending ? "Reserving..." : "Reserve (10 min hold)"}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => setBookingDialogOpen(false)}
+                data-testid="button-cancel-booking"
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>
