@@ -1,6 +1,6 @@
 import OpenAI from "openai";
-import { executeWithPermission, getPermittedActionsForAI, type PermissionContext } from "../permissions/permissionService";
-import type { ConversationState } from "../permissions/actionRegistry";
+import { executeWithPermission, getPermittedActionsForAI, type PermissionContext } from "./permissionService";
+import type { ConversationState } from "./actionRegistry";
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,

@@ -1,4 +1,4 @@
-import { storage } from "../../data/storage";
+import { storage } from "../storage";
 import { availabilityEngine } from "./availabilityEngine";
 import { writeBackQueue, type PMSAppointment } from "./pmsAdapter";
 

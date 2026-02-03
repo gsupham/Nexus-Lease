@@ -1,6 +1,6 @@
-import { db } from "../../data/storage";
+import { db } from "../storage";
 import { sql } from "drizzle-orm";
-import { writeBackQueue } from "../scheduling/pmsAdapter";
+import { writeBackQueue } from "./pmsAdapter";
 
 interface HealthStatus {
   status: "healthy" | "degraded" | "unhealthy";

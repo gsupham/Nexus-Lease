@@ -1,13 +1,13 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
-import { storage } from "./data/storage";
-import { seedMockData, simulateInboundLead, simulateRandomPMSUpdate } from "./data/mockDataService";
-import { availabilityEngine } from "./features/scheduling/availabilityEngine";
-import { writeBackQueue } from "./features/scheduling/pmsAdapter";
-import { bookingService } from "./features/scheduling/bookingService";
-import { registerSmsRoutes } from "./features/conversations/smsRoutes";
-import { getHealthStatus } from "./features/monitoring/healthService";
-import { getAllMetrics } from "./features/monitoring/metricsService";
+import { storage } from "./storage";
+import { seedMockData, simulateInboundLead, simulateRandomPMSUpdate } from "./services/mockDataService";
+import { availabilityEngine } from "./services/availabilityEngine";
+import { writeBackQueue } from "./services/pmsAdapter";
+import { bookingService } from "./services/bookingService";
+import { registerSmsRoutes } from "./routes/smsRoutes";
+import { getHealthStatus } from "./services/healthService";
+import { getAllMetrics } from "./services/metricsService";
 import { z } from "zod";
 import { sendSuccess, sendNotFound, sendServerError, sendValidationError, sendError, validateBody, asyncHandler, formatZodErrors } from "./lib/apiHelpers";
 

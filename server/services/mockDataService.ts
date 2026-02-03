@@ -1,4 +1,4 @@
-import { storage } from "./storage";
+import { storage } from "../storage";
 import type { InsertProperty, InsertUnit, InsertAgent, InsertAvailabilityCache, InsertLeadConversation, InsertMessage } from "@shared/schema";
 
 const TIMEZONES = [

@@ -1,4 +1,4 @@
-import { db } from "../../data/storage";
+import { db } from "../storage";
 import { softLocks, leadConversations, availabilityCache, actionLogs } from "@shared/schema";
 import { eq, gte, and, count } from "drizzle-orm";
 
