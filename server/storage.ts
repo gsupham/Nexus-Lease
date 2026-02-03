@@ -48,6 +48,8 @@ export interface IStorage {
   createSoftLock(lock: InsertSoftLock): Promise<SoftLock>;
   getSoftLocks(slotId?: string): Promise<SoftLock[]>;
   getSoftLockById(id: string): Promise<SoftLock | undefined>;
+  getSoftLocksByProspectId(prospectId: string): Promise<SoftLock[]>;
+  getExpiredSoftLocks(): Promise<SoftLock[]>;
   expireSoftLocks(): Promise<void>;
   deleteSoftLock(id: string): Promise<boolean>;
   
@@ -219,6 +221,14 @@ export class DbStorage implements IStorage {
     await db
       .delete(softLocks)
       .where(lte(softLocks.expiresAt, sql`NOW()`));
+  }
+
+  async getExpiredSoftLocks(): Promise<SoftLock[]> {
+    return await db.select().from(softLocks).where(lte(softLocks.expiresAt, sql`NOW()`));
+  }
+
+  async getSoftLocksByProspectId(prospectId: string): Promise<SoftLock[]> {
+    return await db.select().from(softLocks).where(eq(softLocks.prospectId, prospectId));
   }
 
   async deleteSoftLock(id: string): Promise<boolean> {

@@ -63,6 +63,8 @@ export class BookingService {
 
     try {
       await storage.confirmBookingTransaction(softLock.slotId, softLockId, prospectId);
+      
+      await availabilityEngine.releaseOtherLocksForProspect(prospectId, softLock.slotId);
     } catch (error) {
       console.error(`[BookingService] Transaction failed:`, error);
       return {

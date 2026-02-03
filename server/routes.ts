@@ -96,9 +96,24 @@ export async function registerRoutes(
     const { unitId } = req.params;
     const startTime = req.query.startTime ? new Date(req.query.startTime as string) : new Date();
     const endTime = req.query.endTime ? new Date(req.query.endTime as string) : new Date(startTime.getTime() + 30 * 24 * 60 * 60 * 1000);
+    
+    await availabilityEngine.expireSoftLocks();
+    
     const availability = await storage.getAvailabilityForUnit(unitId, startTime, endTime);
-    const softLocks = await storage.getSoftLocks();
-    sendSuccess(res, { availability, softLocks });
+    const allSoftLocks = await storage.getSoftLocks();
+    const now = new Date();
+    const softLocks = allSoftLocks.filter(lock => new Date(lock.expiresAt) > now);
+    
+    const negotiations = softLocks.map(lock => ({
+      id: lock.id,
+      prospectId: lock.prospectId,
+      unitId: unitId,
+      startTimeUtc: availability.find(a => a.id === lock.slotId)?.startTimeUtc.toISOString() || "",
+      expiresAtUtc: lock.expiresAt.toISOString(),
+      status: "SOFT_LOCK",
+    }));
+    
+    sendSuccess(res, { availability, softLocks, negotiations });
   }));
 
   const checkAvailabilitySchema = z.object({

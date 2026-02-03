@@ -92,8 +92,30 @@ export class AvailabilityEngine {
   }
 
   async expireSoftLocks() {
-    await storage.expireSoftLocks();
-    console.log("🧹 Expired soft locks cleaned up");
+    const expiredLocks = await storage.getExpiredSoftLocks();
+    for (const lock of expiredLocks) {
+      await storage.deleteAvailabilityEntry(lock.slotId);
+      await storage.deleteSoftLock(lock.id);
+      console.log(`🧹 Expired soft lock ${lock.id} and slot ${lock.slotId} cleaned up`);
+    }
+    if (expiredLocks.length > 0) {
+      console.log(`🧹 Cleaned up ${expiredLocks.length} expired soft locks`);
+    }
+  }
+
+  async releaseOtherLocksForProspect(prospectId: string, keepSlotId: string): Promise<number> {
+    const allLocks = await storage.getSoftLocksByProspectId(prospectId);
+    let releasedCount = 0;
+    for (const lock of allLocks) {
+      if (lock.slotId !== keepSlotId) {
+        await this.breakSoftLock(lock.id);
+        releasedCount++;
+      }
+    }
+    if (releasedCount > 0) {
+      console.log(`🔓 Released ${releasedCount} other soft locks for prospect ${prospectId}`);
+    }
+    return releasedCount;
   }
 
   async breakSoftLock(lockId: string): Promise<boolean> {
@@ -139,4 +161,4 @@ export const availabilityEngine = new AvailabilityEngine();
 
 setInterval(() => {
   availabilityEngine.expireSoftLocks();
-}, 60 * 1000);
+}, 10 * 1000);
