@@ -62,14 +62,13 @@ client/          # React frontend
     pages/       # Route components (dashboard, leads, calendar, properties, agents, unit-detail)
     hooks/       # Custom React hooks
     lib/         # Utilities and query client
-server/          # Express backend
-  features/      # Feature-based organization
-    scheduling/  # Availability engine, booking service, PMS adapter
-    conversations/ # AI coordinator, SMS routes, Twilio client
-    permissions/ # Action registry, permission service & middleware
-  data/          # Storage layer & mock data seeding
+server/          # Express backend (standard flat structure)
+  services/      # Business logic (availabilityEngine, bookingService, pmsAdapter, aiCoordinator, etc.)
+  middleware/    # Express middleware (permissionMiddleware)
+  routes/        # Route handlers (smsRoutes)
   lib/           # API helpers (asyncHandler, sendSuccess, etc.)
-  routes.ts      # API endpoint definitions
+  storage.ts     # IStorage interface & Drizzle implementation
+  routes.ts      # Main API endpoint definitions
 shared/          # Shared TypeScript types and schema
   schema.ts      # Drizzle schema definitions
 ```
