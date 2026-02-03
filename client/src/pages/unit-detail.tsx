@@ -4,7 +4,7 @@ import { Link, useParams } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Calendar, Clock, Lock, Unlock, Plus, Bed, Bath, Square, Home, Tag, User } from "lucide-react";
+import { ArrowLeft, Calendar, Clock, Lock, Unlock, Plus, Bed, Bath, Square, Home, Tag, User, Phone, Mail, MessageSquare, ExternalLink } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -68,6 +68,25 @@ interface ActiveNegotiation {
   startTimeUtc: string;
   expiresAtUtc: string;
   status: string;
+}
+
+interface Appointment {
+  id: string;
+  unitId: string;
+  unitNumber: string;
+  propertyId: string;
+  propertyName: string;
+  startTimeUtc: string;
+  endTimeUtc: string;
+  status: string;
+  prospectId: string | null;
+  prospectName: string | null;
+  prospectPhone: string | null;
+  prospectEmail: string | null;
+  agentId: string | null;
+  agentName: string | null;
+  conversationState: string | null;
+  softLockExpiresAt: string | null;
 }
 
 function useCountdown(targetDate: Date | null) {
@@ -148,6 +167,8 @@ export default function UnitDetail() {
   const [blockEndTime, setBlockEndTime] = useState("");
   const [slotDialogOpen, setSlotDialogOpen] = useState(false);
   const [slotStartTime, setSlotStartTime] = useState("");
+  const [appointmentDialogOpen, setAppointmentDialogOpen] = useState(false);
+  const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
   const [slotEndTime, setSlotEndTime] = useState("");
 
   const { data: unit, isLoading: unitLoading } = useQuery<Unit>({
@@ -195,6 +216,19 @@ export default function UnitDetail() {
     enabled: !!id,
     refetchInterval: 5000,
   });
+
+  const { data: appointments } = useQuery<Appointment[]>({
+    queryKey: ["appointments", id],
+    queryFn: async () => {
+      const res = await fetch(`/api/appointments?unitId=${id}&status=SOFT_LOCK,BOOKED`);
+      if (!res.ok) throw new Error("Failed to fetch appointments");
+      return res.json();
+    },
+    enabled: !!id,
+    refetchInterval: 5000,
+  });
+
+  const selectedAppointment = appointments?.find(a => a.id === selectedSlotId) || null;
 
   const breakLockMutation = useMutation({
     mutationFn: async (lockId: string) => {
@@ -304,6 +338,7 @@ export default function UnitDetail() {
       return { 
         status: "SOFT_LOCK" as const, 
         lockId: negotiation.id,
+        slotId: negotiation.id,
         expiresAt: negotiation.expiresAtUtc,
         prospectId: negotiation.prospectId,
       };
@@ -320,14 +355,15 @@ export default function UnitDetail() {
         return { 
           status: "SOFT_LOCK" as const, 
           lockId: availability.id,
+          slotId: availability.id,
           expiresAt: availability.expiresAtUtc,
           prospectId: null,
         };
       }
-      return { status: availability.status, lockId: null, expiresAt: null, prospectId: null };
+      return { status: availability.status, slotId: availability.id, lockId: null, expiresAt: null, prospectId: null };
     }
 
-    return { status: "AVAILABLE" as const, lockId: null, expiresAt: null, prospectId: null };
+    return { status: "AVAILABLE" as const, slotId: null, lockId: null, expiresAt: null, prospectId: null };
   };
 
   return (
@@ -600,13 +636,20 @@ export default function UnitDetail() {
                   </div>
                   {days.map((day, dayIdx) => {
                     const slot = getSlotStatus(day, hour);
+                    const isClickable = slot.status === "BOOKED" || slot.status === "SOFT_LOCK";
                     return (
                       <div
                         key={dayIdx}
+                        onClick={() => {
+                          if (isClickable && slot.slotId) {
+                            setSelectedSlotId(slot.slotId);
+                            setAppointmentDialogOpen(true);
+                          }
+                        }}
                         className={`h-8 rounded cursor-pointer transition-all flex items-center justify-center group relative ${
                           slot.status === "AVAILABLE" ? "bg-chart-3/20 hover:bg-chart-3/40" :
-                          slot.status === "SOFT_LOCK" ? "bg-accent/40" :
-                          slot.status === "BOOKED" ? "bg-primary/60" :
+                          slot.status === "SOFT_LOCK" ? "bg-accent/40 hover:bg-accent/60" :
+                          slot.status === "BOOKED" ? "bg-primary/60 hover:bg-primary/80" :
                           "bg-destructive/60"
                         }`}
                         style={slot.status === "SOFT_LOCK" ? {
@@ -679,6 +722,107 @@ export default function UnitDetail() {
           </CardContent>
         </Card>
       )}
+
+      <Dialog open={appointmentDialogOpen} onOpenChange={setAppointmentDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Calendar className="h-5 w-5" />
+              Appointment Details
+            </DialogTitle>
+          </DialogHeader>
+          {selectedAppointment ? (
+            <div className="space-y-4 pt-2">
+              <div className="p-3 rounded-lg bg-muted/50">
+                <p className="text-sm text-muted-foreground mb-1">Date & Time</p>
+                <p className="font-semibold">
+                  {format(new Date(selectedAppointment.startTimeUtc), "EEEE, MMM d, yyyy")}
+                </p>
+                <p className="text-sm">
+                  {format(new Date(selectedAppointment.startTimeUtc), "h:mm a")} - {format(new Date(selectedAppointment.endTimeUtc), "h:mm a")}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Badge variant={selectedAppointment.status === "BOOKED" ? "default" : "secondary"}>
+                  {selectedAppointment.status === "BOOKED" ? "Confirmed" : "Negotiating"}
+                </Badge>
+                {selectedAppointment.conversationState && (
+                  <Badge variant="outline">{selectedAppointment.conversationState}</Badge>
+                )}
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <p className="text-sm text-muted-foreground mb-1">Prospect</p>
+                  {selectedAppointment.prospectName ? (
+                    <div className="space-y-1">
+                      <p className="font-medium">{selectedAppointment.prospectName}</p>
+                      {selectedAppointment.prospectPhone && (
+                        <p className="text-sm flex items-center gap-2">
+                          <Phone className="h-3 w-3 text-muted-foreground" />
+                          <a href={`tel:${selectedAppointment.prospectPhone}`} className="text-primary hover:underline">
+                            {selectedAppointment.prospectPhone}
+                          </a>
+                        </p>
+                      )}
+                      {selectedAppointment.prospectEmail && (
+                        <p className="text-sm flex items-center gap-2">
+                          <Mail className="h-3 w-3 text-muted-foreground" />
+                          <a href={`mailto:${selectedAppointment.prospectEmail}`} className="text-primary hover:underline">
+                            {selectedAppointment.prospectEmail}
+                          </a>
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-muted-foreground italic">No prospect info available</p>
+                  )}
+                </div>
+
+                <div>
+                  <p className="text-sm text-muted-foreground mb-1">Assigned Agent</p>
+                  {selectedAppointment.agentName ? (
+                    <p className="font-medium flex items-center gap-2">
+                      <User className="h-4 w-4 text-muted-foreground" />
+                      {selectedAppointment.agentName}
+                    </p>
+                  ) : (
+                    <p className="text-muted-foreground italic">No agent assigned</p>
+                  )}
+                </div>
+
+                {selectedAppointment.status === "SOFT_LOCK" && selectedAppointment.softLockExpiresAt && (
+                  <div className="p-3 rounded-lg bg-accent/10 border border-accent/30">
+                    <p className="text-sm text-muted-foreground mb-1">Lock Expires</p>
+                    <div className="flex items-center gap-2">
+                      <Clock className="h-4 w-4 text-accent" />
+                      <CountdownBadge expiresAt={selectedAppointment.softLockExpiresAt} />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {selectedAppointment.prospectId && (
+                <div className="pt-2 border-t">
+                  <Link href={`/leads/${selectedAppointment.prospectId}`}>
+                    <Button variant="outline" className="w-full" data-testid="button-view-conversation">
+                      <MessageSquare className="mr-2 h-4 w-4" />
+                      View Conversation
+                      <ExternalLink className="ml-2 h-3 w-3" />
+                    </Button>
+                  </Link>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="py-8 text-center text-muted-foreground">
+              <p>No appointment details available for this slot.</p>
+              <p className="text-sm mt-2">This may be a manually created booking without linked prospect data.</p>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

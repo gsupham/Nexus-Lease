@@ -240,6 +240,28 @@ export async function registerRoutes(
     sendSuccess(res, messages);
   }));
 
+  app.get("/api/appointments", asyncHandler(async (req, res) => {
+    const { propertyId, unitId, agentId, startTime, endTime, status } = req.query;
+    const filters: { 
+      propertyId?: string; 
+      unitId?: string; 
+      agentId?: string; 
+      startTime?: Date; 
+      endTime?: Date;
+      status?: string[];
+    } = {};
+    
+    if (propertyId && typeof propertyId === "string") filters.propertyId = propertyId;
+    if (unitId && typeof unitId === "string") filters.unitId = unitId;
+    if (agentId && typeof agentId === "string") filters.agentId = agentId;
+    if (startTime && typeof startTime === "string") filters.startTime = new Date(startTime);
+    if (endTime && typeof endTime === "string") filters.endTime = new Date(endTime);
+    if (status && typeof status === "string") filters.status = status.split(",");
+    
+    const appointments = await storage.getAppointments(filters);
+    sendSuccess(res, appointments);
+  }));
+
   app.get("/api/health", asyncHandler(async (req, res) => {
     const health = await getHealthStatus();
     const statusCode = health.status === "healthy" ? 200 : health.status === "degraded" ? 200 : 503;

@@ -3,7 +3,8 @@ import { Link, useParams } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Calendar, ChevronRight, Home, Users, MapPin, Clock } from "lucide-react";
+import { ArrowLeft, Calendar, ChevronRight, Home, Users, MapPin, Clock, User, Phone } from "lucide-react";
+import { format } from "date-fns";
 
 interface Property {
   id: string;
@@ -24,6 +25,25 @@ interface Agent {
   id: string;
   name: string;
   email: string;
+}
+
+interface Appointment {
+  id: string;
+  unitId: string;
+  unitNumber: string;
+  propertyId: string;
+  propertyName: string;
+  startTimeUtc: string;
+  endTimeUtc: string;
+  status: string;
+  prospectId: string | null;
+  prospectName: string | null;
+  prospectPhone: string | null;
+  prospectEmail: string | null;
+  agentId: string | null;
+  agentName: string | null;
+  conversationState: string | null;
+  softLockExpiresAt: string | null;
 }
 
 export default function PropertyDetail() {
@@ -57,6 +77,22 @@ export default function PropertyDetail() {
     },
     enabled: !!id,
   });
+
+  const { data: appointments } = useQuery<Appointment[]>({
+    queryKey: ["appointments", "property", id],
+    queryFn: async () => {
+      const res = await fetch(`/api/appointments?propertyId=${id}&status=SOFT_LOCK,BOOKED`);
+      if (!res.ok) throw new Error("Failed to fetch appointments");
+      return res.json();
+    },
+    enabled: !!id,
+    refetchInterval: 10000,
+  });
+
+  const upcomingAppointments = appointments
+    ?.filter(a => new Date(a.startTimeUtc) >= new Date())
+    .sort((a, b) => new Date(a.startTimeUtc).getTime() - new Date(b.startTimeUtc).getTime())
+    .slice(0, 10) || [];
 
   if (propertyLoading) {
     return (
@@ -165,6 +201,69 @@ export default function PropertyDetail() {
           </div>
         </div>
       )}
+
+      <div className="mb-8">
+        <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+          <Calendar className="h-5 w-5" />
+          Upcoming Appointments
+        </h2>
+        {upcomingAppointments.length === 0 ? (
+          <Card>
+            <CardContent className="py-8 text-center text-muted-foreground">
+              No upcoming appointments scheduled.
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-3">
+            {upcomingAppointments.map(appt => (
+              <Link key={appt.id} href={`/units/${appt.unitId}`}>
+                <Card className="hover:border-primary/40 transition-all cursor-pointer" data-testid={`appointment-${appt.id}`}>
+                  <CardContent className="py-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-4">
+                        <div className="text-center min-w-[60px]">
+                          <p className="text-xs text-muted-foreground">{format(new Date(appt.startTimeUtc), "EEE")}</p>
+                          <p className="text-lg font-bold">{format(new Date(appt.startTimeUtc), "d")}</p>
+                          <p className="text-xs text-muted-foreground">{format(new Date(appt.startTimeUtc), "MMM")}</p>
+                        </div>
+                        <div className="border-l pl-4">
+                          <p className="font-semibold">Unit {appt.unitNumber}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {format(new Date(appt.startTimeUtc), "h:mm a")} - {format(new Date(appt.endTimeUtc), "h:mm a")}
+                          </p>
+                          {appt.prospectName && (
+                            <div className="flex items-center gap-4 mt-1">
+                              <span className="text-sm flex items-center gap-1">
+                                <User className="h-3 w-3 text-muted-foreground" />
+                                {appt.prospectName}
+                              </span>
+                              {appt.prospectPhone && (
+                                <span className="text-sm flex items-center gap-1 text-muted-foreground">
+                                  <Phone className="h-3 w-3" />
+                                  {appt.prospectPhone}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge variant={appt.status === "BOOKED" ? "default" : "secondary"}>
+                          {appt.status === "BOOKED" ? "Confirmed" : "Negotiating"}
+                        </Badge>
+                        {appt.agentName && (
+                          <Badge variant="outline">{appt.agentName}</Badge>
+                        )}
+                        <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
 
       <div>
         <h2 className="text-xl font-bold mb-4 flex items-center gap-2">

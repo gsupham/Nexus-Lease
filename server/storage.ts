@@ -11,7 +11,7 @@ import {
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
-import { eq, and, gte, lte, sql, desc } from "drizzle-orm";
+import { eq, and, gte, lte, sql, desc, inArray } from "drizzle-orm";
 
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL must be set");
@@ -68,6 +68,32 @@ export interface IStorage {
   getLeadStats(): Promise<{ bySource: Record<string, number>; byState: Record<string, number>; total: number }>;
   
   confirmBookingTransaction(slotId: string, softLockId: string, prospectId: string): Promise<void>;
+  
+  getAppointments(filters?: { 
+    propertyId?: string; 
+    unitId?: string; 
+    agentId?: string; 
+    startTime?: Date; 
+    endTime?: Date;
+    status?: string[];
+  }): Promise<Array<{
+    id: string;
+    unitId: string;
+    unitNumber: string;
+    propertyId: string;
+    propertyName: string;
+    startTimeUtc: Date;
+    endTimeUtc: Date;
+    status: string;
+    prospectId: string | null;
+    prospectName: string | null;
+    prospectPhone: string | null;
+    prospectEmail: string | null;
+    agentId: string | null;
+    agentName: string | null;
+    conversationState: string | null;
+    softLockExpiresAt: Date | null;
+  }>>;
 }
 
 export class DbStorage implements IStorage {
@@ -347,6 +373,165 @@ export class DbStorage implements IStorage {
         .set({ currentState: "CONFIRMING", pmsSyncStatus: "PENDING" })
         .where(eq(leadConversations.prospectId, prospectId));
     });
+  }
+
+  async getAppointments(filters?: { 
+    propertyId?: string; 
+    unitId?: string; 
+    agentId?: string; 
+    startTime?: Date; 
+    endTime?: Date;
+    status?: string[];
+  }): Promise<Array<{
+    id: string;
+    unitId: string;
+    unitNumber: string;
+    propertyId: string;
+    propertyName: string;
+    startTimeUtc: Date;
+    endTimeUtc: Date;
+    status: string;
+    prospectId: string | null;
+    prospectName: string | null;
+    prospectPhone: string | null;
+    prospectEmail: string | null;
+    agentId: string | null;
+    agentName: string | null;
+    conversationState: string | null;
+    softLockExpiresAt: Date | null;
+  }>> {
+    const conditions = [];
+    
+    const statusFilter = filters?.status || ["SOFT_LOCK", "BOOKED"];
+    conditions.push(inArray(availabilityCache.status, statusFilter as any));
+    
+    if (filters?.unitId) {
+      conditions.push(eq(availabilityCache.unitId, filters.unitId));
+    }
+    if (filters?.startTime) {
+      conditions.push(gte(availabilityCache.startTimeUtc, filters.startTime));
+    }
+    if (filters?.endTime) {
+      conditions.push(lte(availabilityCache.endTimeUtc, filters.endTime));
+    }
+
+    const baseQuery = db
+      .select({
+        id: availabilityCache.id,
+        unitId: availabilityCache.unitId,
+        unitNumber: units.unitNumber,
+        propertyId: units.propertyId,
+        propertyName: properties.name,
+        startTimeUtc: availabilityCache.startTimeUtc,
+        endTimeUtc: availabilityCache.endTimeUtc,
+        status: availabilityCache.status,
+        lockExpiresAt: availabilityCache.lockExpiresAt,
+      })
+      .from(availabilityCache)
+      .innerJoin(units, eq(availabilityCache.unitId, units.id))
+      .innerJoin(properties, eq(units.propertyId, properties.id))
+      .where(and(...conditions))
+      .orderBy(availabilityCache.startTimeUtc);
+
+    const slots = await baseQuery;
+
+    const results = await Promise.all(slots.map(async (slot) => {
+      let prospectId: string | null = null;
+      let prospectName: string | null = null;
+      let prospectPhone: string | null = null;
+      let prospectEmail: string | null = null;
+      let agentId: string | null = null;
+      let agentName: string | null = null;
+      let conversationState: string | null = null;
+      let softLockExpiresAt: Date | null = slot.lockExpiresAt;
+
+      const [softLock] = await db
+        .select()
+        .from(softLocks)
+        .where(eq(softLocks.slotId, slot.id))
+        .limit(1);
+
+      if (softLock) {
+        prospectId = softLock.prospectId;
+        softLockExpiresAt = softLock.expiresAt;
+        
+        const [lead] = await db
+          .select()
+          .from(leadConversations)
+          .where(eq(leadConversations.prospectId, softLock.prospectId))
+          .limit(1);
+        
+        if (lead) {
+          prospectName = lead.prospectName;
+          prospectPhone = lead.prospectPhone;
+          prospectEmail = lead.prospectEmail;
+          conversationState = lead.currentState;
+          agentId = lead.assignedAgentId;
+          
+          if (lead.assignedAgentId) {
+            const [agent] = await db
+              .select()
+              .from(agents)
+              .where(eq(agents.id, lead.assignedAgentId))
+              .limit(1);
+            agentName = agent?.name || null;
+          }
+        }
+      } else if (slot.status === "BOOKED") {
+        const [lead] = await db
+          .select()
+          .from(leadConversations)
+          .where(eq(leadConversations.lastSlotOfferedId, slot.id))
+          .limit(1);
+        
+        if (lead) {
+          prospectId = lead.prospectId;
+          prospectName = lead.prospectName;
+          prospectPhone = lead.prospectPhone;
+          prospectEmail = lead.prospectEmail;
+          conversationState = lead.currentState;
+          agentId = lead.assignedAgentId;
+          
+          if (lead.assignedAgentId) {
+            const [agent] = await db
+              .select()
+              .from(agents)
+              .where(eq(agents.id, lead.assignedAgentId))
+              .limit(1);
+            agentName = agent?.name || null;
+          }
+        }
+      }
+
+      return {
+        id: slot.id,
+        unitId: slot.unitId,
+        unitNumber: slot.unitNumber,
+        propertyId: slot.propertyId,
+        propertyName: slot.propertyName,
+        startTimeUtc: slot.startTimeUtc,
+        endTimeUtc: slot.endTimeUtc,
+        status: slot.status,
+        prospectId,
+        prospectName,
+        prospectPhone,
+        prospectEmail,
+        agentId,
+        agentName,
+        conversationState,
+        softLockExpiresAt,
+      };
+    }));
+
+    let filteredResults = results;
+    if (filters?.propertyId) {
+      filteredResults = filteredResults.filter(r => r.propertyId === filters.propertyId);
+    }
+    if (filters?.agentId) {
+      filteredResults = filteredResults.filter(r => r.agentId === filters.agentId);
+    }
+
+    return filteredResults;
   }
 }
 
