@@ -11,8 +11,8 @@ import { Building2, Loader2 } from "lucide-react";
 export default function LoginPage() {
   const [, setLocation] = useLocation();
   const { login, isAuthenticated } = useAuth();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("admin@nexuslease.com");
+  const [password, setPassword] = useState("admin123");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
