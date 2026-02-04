@@ -158,7 +158,3 @@ export class AvailabilityEngine {
 }
 
 export const availabilityEngine = new AvailabilityEngine();
-
-setInterval(() => {
-  availabilityEngine.expireSoftLocks();
-}, 10 * 1000);

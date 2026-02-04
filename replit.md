@@ -64,6 +64,7 @@ client/          # React frontend
     hooks/       # Custom React hooks
     lib/         # Utilities and query client
 server/          # Express backend (standard flat structure)
+  jobs/          # Background processes (soft lock cleanup, future queue workers)
   services/      # Business logic (availabilityEngine, bookingService, pmsAdapter, aiCoordinator, etc.)
   middleware/    # Express middleware (permissionMiddleware)
   routes/        # Route handlers (smsRoutes)
