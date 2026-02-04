@@ -46,6 +46,7 @@ Preferred communication style: Simple, everyday language.
   - Sources: SMS, PHONE, APARTMENTS_COM, FACEBOOK, ZILLOW, WALK_IN, OTHER
   - Includes prospect contact info (name, phone, email)
   - Links to activeUnitId and assignedAgentId
+  - **Disposition tracking**: Closure outcomes (NO_AVAILABILITY, DECLINED, NO_RESPONSE, BOOKED) - null means still open
 - **Messages**: Full conversation history with direction (INBOUND/OUTBOUND) and sender type (PROSPECT/AI/AGENT)
 
 ### Key Design Patterns
