@@ -1,6 +1,7 @@
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
-import { Building2, Calendar, LayoutDashboard, Settings, Zap, Users, PanelLeft, MessageSquare, Info, Activity } from "lucide-react";
+import { Building2, Calendar, LayoutDashboard, Settings, Zap, Users, PanelLeft, MessageSquare, Info, Activity, LogOut, User } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
 import {
   Sidebar,
   SidebarContent,
@@ -33,6 +34,11 @@ const navItems = [
 
 export function Layout({ children }: LayoutProps) {
   const [location] = useLocation();
+  const { user, logout } = useAuth();
+
+  const handleLogout = async () => {
+    await logout();
+  };
 
   return (
     <SidebarProvider defaultOpen={true}>
@@ -77,10 +83,18 @@ export function Layout({ children }: LayoutProps) {
 
         <SidebarFooter className="border-t border-sidebar-border pt-4">
           <SidebarMenu>
+            {user && (
+              <SidebarMenuItem>
+                <div className="flex items-center gap-2 px-2 py-1.5 text-sm text-muted-foreground group-data-[collapsible=icon]:justify-center">
+                  <User className="h-4 w-4 shrink-0" />
+                  <span className="truncate group-data-[collapsible=icon]:hidden" data-testid="text-user-name">{user.name}</span>
+                </div>
+              </SidebarMenuItem>
+            )}
             <SidebarMenuItem>
-              <SidebarMenuButton tooltip="Settings">
-                <Settings className="h-4 w-4" />
-                <span>Settings</span>
+              <SidebarMenuButton tooltip="Log out" onClick={handleLogout} data-testid="button-logout">
+                <LogOut className="h-4 w-4" />
+                <span>Log out</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>

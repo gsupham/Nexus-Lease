@@ -49,6 +49,7 @@ export class AvailabilityEngine {
   }
 
   async requestSoftLock(
+    tenantId: string,
     prospectId: string,
     unitId: string,
     startTimeUtc: Date,
@@ -66,6 +67,7 @@ export class AvailabilityEngine {
     const expiresAt = new Date(Date.now() + SOFT_LOCK_TTL_MINUTES * 60 * 1000);
 
     const cacheEntry: InsertAvailabilityCache = {
+      tenantId,
       unitId,
       startTimeUtc,
       endTimeUtc,
@@ -76,6 +78,7 @@ export class AvailabilityEngine {
     const createdEntry = await storage.createAvailabilityEntry(cacheEntry);
 
     const softLock: InsertSoftLock = {
+      tenantId,
       prospectId,
       slotId: createdEntry.id,
       expiresAt: expiresAt,
@@ -142,8 +145,9 @@ export class AvailabilityEngine {
     }
   }
 
-  async createManualBlock(unitId: string, startTimeUtc: Date, endTimeUtc: Date, reason: string): Promise<void> {
+  async createManualBlock(tenantId: string, unitId: string, startTimeUtc: Date, endTimeUtc: Date, reason: string): Promise<void> {
     const blockEntry: InsertAvailabilityCache = {
+      tenantId,
       unitId,
       startTimeUtc,
       endTimeUtc,

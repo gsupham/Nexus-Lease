@@ -6,12 +6,16 @@ import { availabilityEngine } from "./services/availabilityEngine";
 import { writeBackQueue } from "./services/pmsAdapter";
 import { bookingService } from "./services/bookingService";
 import { registerSmsRoutes } from "./routes/smsRoutes";
+import authRoutes from "./routes/authRoutes";
+import { setupAuth } from "./services/authService";
 import { getHealthStatus } from "./services/healthService";
 import { getAllMetrics } from "./services/metricsService";
 import { z } from "zod";
 import { sendSuccess, sendNotFound, sendServerError, sendValidationError, sendError, validateBody, asyncHandler, formatZodErrors } from "./lib/apiHelpers";
 
 let dataSeeded = false;
+
+const DEFAULT_TENANT_ID = "default-tenant-001";
 
 const updateUnitAgentSchema = z.object({
   agentId: z.string().nullable().optional(),
@@ -21,6 +25,9 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  
+  setupAuth(app);
+  app.use("/api/auth", authRoutes);
   
   registerSmsRoutes(app);
   
@@ -145,7 +152,8 @@ export async function registerRoutes(
       return sendValidationError(res, formatZodErrors(parsed.error.errors));
     }
     const { prospectId, unitId, startTimeUtc, endTimeUtc } = parsed.data;
-    const result = await availabilityEngine.requestSoftLock(prospectId, unitId, startTimeUtc, endTimeUtc);
+    const tenantId = req.user?.tenantId || DEFAULT_TENANT_ID;
+    const result = await availabilityEngine.requestSoftLock(tenantId, prospectId, unitId, startTimeUtc, endTimeUtc);
     sendSuccess(res, result);
   }));
 
@@ -167,14 +175,16 @@ export async function registerRoutes(
     const { unitId, startTimeUtc, endTimeUtc, prospectName, prospectPhone, prospectEmail, assignedAgentId } = parsed.data;
     
     const prospectId = `manual-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    const tenantId = req.user?.tenantId || DEFAULT_TENANT_ID;
     
-    const softLockResult = await availabilityEngine.requestSoftLock(prospectId, unitId, startTimeUtc, endTimeUtc);
+    const softLockResult = await availabilityEngine.requestSoftLock(tenantId, prospectId, unitId, startTimeUtc, endTimeUtc);
     
     if (!softLockResult.success) {
       return sendError(res, softLockResult.reason || "Time slot not available");
     }
     
     await storage.createOrUpdateLeadConversation({
+      tenantId,
       prospectId,
       prospectName,
       prospectPhone,
@@ -233,7 +243,8 @@ export async function registerRoutes(
       return sendValidationError(res, formatZodErrors(parsed.error.errors));
     }
     const { unitId, startTimeUtc, endTimeUtc, reason } = parsed.data;
-    await availabilityEngine.createManualBlock(unitId, startTimeUtc, endTimeUtc, reason);
+    const tenantId = req.user?.tenantId || DEFAULT_TENANT_ID;
+    await availabilityEngine.createManualBlock(tenantId, unitId, startTimeUtc, endTimeUtc, reason);
     sendSuccess(res, { success: true });
   }));
 
@@ -249,7 +260,9 @@ export async function registerRoutes(
       return sendValidationError(res, formatZodErrors(parsed.error.errors));
     }
     const { unitId, startTimeUtc, endTimeUtc } = parsed.data;
+    const tenantId = req.user?.tenantId || DEFAULT_TENANT_ID;
     const entry = await storage.createAvailabilityEntry({
+      tenantId,
       unitId,
       startTimeUtc,
       endTimeUtc,

@@ -15,9 +15,39 @@ export const pmsSyncStatusEnum = pgEnum("pms_sync_status", ["NOT_APPLICABLE", "P
 export const agentRoleEnum = pgEnum("agent_role", ["ADMIN", "MANAGER", "AGENT"]);
 export const actorTypeEnum = pgEnum("actor_type", ["AI", "HUMAN"]);
 export const dispositionEnum = pgEnum("disposition", ["NO_AVAILABILITY", "DECLINED", "NO_RESPONSE", "BOOKED"]);
+export const userRoleEnum = pgEnum("user_role", ["OWNER", "ADMIN", "MANAGER", "AGENT"]);
+
+export const tenants = pgTable("tenants", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  settings: jsonb("settings").$type<Record<string, unknown>>(),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
+  updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+});
+
+export const users = pgTable("users", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  name: text("name").notNull(),
+  role: userRoleEnum("role").notNull().default("AGENT"),
+  isActive: text("is_active").notNull().default("true"),
+  lastLoginAt: timestamptz("last_login_at"),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
+  updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+});
+
+export const sessions = pgTable("sessions", {
+  sid: varchar("sid").primaryKey(),
+  sess: jsonb("sess").notNull(),
+  expire: timestamp("expire", { withTimezone: true }).notNull(),
+});
 
 export const properties = pgTable("properties", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   address: text("address").notNull(),
   timezone: text("timezone").notNull().default("America/New_York"),
@@ -27,6 +57,7 @@ export const properties = pgTable("properties", {
 
 export const units = pgTable("units", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   propertyId: varchar("property_id").notNull().references(() => properties.id, { onDelete: "cascade" }),
   unitNumber: text("unit_number").notNull(),
   status: unitStatusEnum("status").notNull().default("Vacant"),
@@ -43,6 +74,7 @@ export const units = pgTable("units", {
 
 export const agents = pgTable("agents", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   phone: text("phone"),
@@ -55,6 +87,7 @@ export const agents = pgTable("agents", {
 
 export const availabilityCache = pgTable("availability_cache", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   unitId: varchar("unit_id").notNull().references(() => units.id, { onDelete: "cascade" }),
   startTimeUtc: timestamptz("start_time_utc").notNull(),
   endTimeUtc: timestamptz("end_time_utc").notNull(),
@@ -67,6 +100,7 @@ export const availabilityCache = pgTable("availability_cache", {
 
 export const softLocks = pgTable("soft_locks", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   slotId: varchar("slot_id").notNull().references(() => availabilityCache.id, { onDelete: "cascade" }),
   prospectId: text("prospect_id").notNull(),
   expiresAt: timestamptz("expires_at").notNull().default(sql`now() + interval '10 minutes'`),
@@ -75,6 +109,7 @@ export const softLocks = pgTable("soft_locks", {
 
 export const leadConversations = pgTable("lead_conversations", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   prospectId: text("prospect_id").notNull().unique(),
   prospectName: text("prospect_name"),
   prospectPhone: text("prospect_phone"),
@@ -93,6 +128,7 @@ export const leadConversations = pgTable("lead_conversations", {
 
 export const messages = pgTable("messages", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   conversationId: varchar("conversation_id").notNull().references(() => leadConversations.id, { onDelete: "cascade" }),
   direction: messageDirectionEnum("direction").notNull(),
   content: text("content").notNull(),
@@ -140,6 +176,7 @@ export const insertMessageSchema = createInsertSchema(messages).omit({
 
 export const actionLogs = pgTable("action_logs", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   action: text("action").notNull(),
   actorType: actorTypeEnum("actor_type").notNull(),
   actorId: varchar("actor_id"),
@@ -159,8 +196,27 @@ export const insertActionLogSchema = createInsertSchema(actionLogs).omit({
   createdAt: true,
 });
 
+export const insertTenantSchema = createInsertSchema(tenants).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertUserSchema = createInsertSchema(users).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  lastLoginAt: true,
+});
+
 export type InsertActionLog = z.infer<typeof insertActionLogSchema>;
 export type ActionLog = typeof actionLogs.$inferSelect;
+
+export type InsertTenant = z.infer<typeof insertTenantSchema>;
+export type Tenant = typeof tenants.$inferSelect;
+
+export type InsertUser = z.infer<typeof insertUserSchema>;
+export type User = typeof users.$inferSelect;
 
 export type InsertProperty = z.infer<typeof insertPropertySchema>;
 export type Property = typeof properties.$inferSelect;

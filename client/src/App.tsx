@@ -3,7 +3,10 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AuthProvider } from "@/hooks/useAuth";
+import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Layout } from "@/components/layout";
+import LoginPage from "@/pages/login";
 import Dashboard from "@/pages/dashboard";
 import Properties from "@/pages/properties";
 import PropertyDetail from "@/pages/property-detail";
@@ -17,34 +20,41 @@ import AdminPage from "@/pages/admin";
 import About from "@/pages/about";
 import NotFound from "@/pages/not-found";
 
-function Router() {
+function ProtectedRouter() {
   return (
-    <Layout>
-      <Switch>
-        <Route path="/" component={Dashboard} />
-        <Route path="/properties" component={Properties} />
-        <Route path="/properties/:id" component={PropertyDetail} />
-        <Route path="/units/:id" component={UnitDetail} />
-        <Route path="/agents" component={AgentsPage} />
-        <Route path="/agents/:id" component={AgentDetailPage} />
-        <Route path="/leads" component={LeadsPage} />
-        <Route path="/leads/:id" component={LeadDetailPage} />
-        <Route path="/calendar" component={CalendarView} />
-        <Route path="/admin" component={AdminPage} />
-        <Route path="/about" component={About} />
-        <Route component={NotFound} />
-      </Switch>
-    </Layout>
+    <ProtectedRoute>
+      <Layout>
+        <Switch>
+          <Route path="/" component={Dashboard} />
+          <Route path="/properties" component={Properties} />
+          <Route path="/properties/:id" component={PropertyDetail} />
+          <Route path="/units/:id" component={UnitDetail} />
+          <Route path="/agents" component={AgentsPage} />
+          <Route path="/agents/:id" component={AgentDetailPage} />
+          <Route path="/leads" component={LeadsPage} />
+          <Route path="/leads/:id" component={LeadDetailPage} />
+          <Route path="/calendar" component={CalendarView} />
+          <Route path="/admin" component={AdminPage} />
+          <Route path="/about" component={About} />
+          <Route component={NotFound} />
+        </Switch>
+      </Layout>
+    </ProtectedRoute>
   );
 }
 
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Router />
-      </TooltipProvider>
+      <AuthProvider>
+        <TooltipProvider>
+          <Toaster />
+          <Switch>
+            <Route path="/login" component={LoginPage} />
+            <Route component={ProtectedRouter} />
+          </Switch>
+        </TooltipProvider>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }

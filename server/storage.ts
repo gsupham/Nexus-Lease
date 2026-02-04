@@ -327,12 +327,13 @@ export class DbStorage implements IStorage {
         timezone: properties.timezone,
         metadata: properties.metadata,
         createdAt: properties.createdAt,
+        tenantId: properties.tenantId,
         vacantCount: sql<number>`COUNT(CASE WHEN ${units.status} = 'Vacant' THEN 1 END)`,
         totalCount: sql<number>`COUNT(${units.id})`,
       })
       .from(properties)
       .leftJoin(units, eq(properties.id, units.propertyId))
-      .groupBy(properties.id, properties.metadata);
+      .groupBy(properties.id, properties.metadata, properties.tenantId);
 
     return result.map(row => ({
       ...row,
