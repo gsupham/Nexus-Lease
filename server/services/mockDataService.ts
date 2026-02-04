@@ -1,6 +1,8 @@
 import { storage } from "../storage";
 import type { InsertProperty, InsertUnit, InsertAgent, InsertAvailabilityCache, InsertLeadConversation, InsertMessage } from "@shared/schema";
 
+export const DEFAULT_TENANT_ID = "default-tenant-001";
+
 const TIMEZONES = [
   "America/New_York",
   "America/Chicago",
@@ -50,6 +52,7 @@ export async function seedMockData() {
 
   for (let i = 0; i < 5; i++) {
     const property: InsertProperty = {
+      tenantId: DEFAULT_TENANT_ID,
       name: PROPERTY_NAMES[i],
       address: `${randomInt(100, 9999)} ${randomChoice(["Oak", "Pine", "Maple", "Elm", "Cedar"])} Street, ${randomChoice(["Boston", "Austin", "Denver", "Seattle", "Phoenix"])}, ${randomChoice(["MA", "TX", "CO", "WA", "AZ"])} ${randomInt(10000, 99999)}`,
       timezone: TIMEZONES[i],
@@ -76,6 +79,7 @@ export async function seedMockData() {
       };
       
       const agent: InsertAgent = {
+        tenantId: DEFAULT_TENANT_ID,
         name: agentName,
         email: `${agentName.toLowerCase().replace(" ", ".")}@${createdProperty.name.toLowerCase().replace(" ", "")}.com`,
         phone: `+1${randomInt(200, 999)}${randomInt(100, 999)}${randomInt(1000, 9999)}`,
@@ -103,6 +107,7 @@ export async function seedMockData() {
         .slice(0, randomInt(2, 5));
       
       const unit: InsertUnit = {
+        tenantId: DEFAULT_TENANT_ID,
         propertyId: createdProperty.id,
         unitNumber: `${randomChoice(["A", "B", "C", "D"])}${j.toString().padStart(2, "0")}`,
         status: randomChoice(UNIT_STATUSES),
@@ -125,6 +130,7 @@ export async function seedMockData() {
         const endDate = new Date(startDate.getTime() + 60 * 60 * 1000);
 
         const availEntry: InsertAvailabilityCache = {
+          tenantId: DEFAULT_TENANT_ID,
           unitId: createdUnit.id,
           startTimeUtc: startDate,
           endTimeUtc: endDate,
@@ -149,9 +155,9 @@ export async function seedMockData() {
 async function seedMockLeads() {
   console.log("🌱 Seeding mock leads...");
   
-  const allUnits = await storage.getUnits();
+  const allUnits = await storage.getUnits(DEFAULT_TENANT_ID);
   const vacantUnits = allUnits.filter(u => u.status === "Vacant");
-  const agents = await storage.getAgents();
+  const agents = await storage.getAgents(DEFAULT_TENANT_ID);
   
   const leadCount = 25;
   
@@ -167,6 +173,7 @@ async function seedMockLeads() {
     const prospectId = `lead_${Date.now()}_${randomInt(1000, 9999)}_${i}`;
     
     const lead: InsertLeadConversation = {
+      tenantId: DEFAULT_TENANT_ID,
       prospectId,
       prospectName: `${firstName} ${lastName}`,
       prospectPhone: phone,
@@ -185,6 +192,7 @@ async function seedMockLeads() {
     for (let m = 0; m < messageCount; m++) {
       const isInbound = m % 2 === 0;
       await storage.createMessage({
+        tenantId: DEFAULT_TENANT_ID,
         conversationId: createdLead.id,
         direction: isInbound ? "INBOUND" : "OUTBOUND",
         content: isInbound 
@@ -200,7 +208,7 @@ async function seedMockLeads() {
 
 export async function simulateInboundLead() {
   const prospectId = `lead_${Date.now()}_${randomInt(1000, 9999)}`;
-  const allUnits = await storage.getUnits();
+  const allUnits = await storage.getUnits(DEFAULT_TENANT_ID);
   const vacantUnits = allUnits.filter(u => u.status === "Vacant");
   
   if (vacantUnits.length === 0) {
@@ -216,6 +224,7 @@ export async function simulateInboundLead() {
   const message = randomChoice(INITIAL_MESSAGES);
   
   const lead = await storage.createOrUpdateLeadConversation({
+    tenantId: DEFAULT_TENANT_ID,
     prospectId,
     prospectName: `${firstName} ${lastName}`,
     prospectPhone: phone,
@@ -228,6 +237,7 @@ export async function simulateInboundLead() {
   });
 
   await storage.createMessage({
+    tenantId: DEFAULT_TENANT_ID,
     conversationId: lead.id,
     direction: "INBOUND",
     content: message,
@@ -238,7 +248,7 @@ export async function simulateInboundLead() {
 }
 
 export async function simulateRandomPMSUpdate() {
-  const allUnits = await storage.getUnits();
+  const allUnits = await storage.getUnits(DEFAULT_TENANT_ID);
   const randomUnit = randomChoice(allUnits);
 
   const now = new Date();
@@ -248,6 +258,7 @@ export async function simulateRandomPMSUpdate() {
   const endDate = new Date(startDate.getTime() + 60 * 60 * 1000);
 
   const availEntry: InsertAvailabilityCache = {
+    tenantId: DEFAULT_TENANT_ID,
     unitId: randomUnit.id,
     startTimeUtc: startDate,
     endTimeUtc: endDate,

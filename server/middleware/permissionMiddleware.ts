@@ -53,7 +53,7 @@ export async function attachUserFromSession(req: Request, res: Response, next: N
   
   if (session?.agentId) {
     try {
-      const agent = await storage.getAgent(session.agentId);
+      const agent = await storage.getAgentByIdForAuth(session.agentId);
       if (agent) {
         req.userId = agent.id;
         req.userRole = agent.role as AgentRole;

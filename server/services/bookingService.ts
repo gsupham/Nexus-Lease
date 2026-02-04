@@ -93,8 +93,8 @@ export class BookingService {
     };
   }
 
-  async getBookingsForUnit(unitId: string, startDate: Date, endDate: Date) {
-    return storage.getAvailabilityForUnit(unitId, startDate, endDate);
+  async getBookingsForUnit(tenantId: string, unitId: string, startDate: Date, endDate: Date) {
+    return storage.getAvailabilityForUnit(tenantId, unitId, startDate, endDate);
   }
 
   async cancelBooking(bookingId: string): Promise<boolean> {

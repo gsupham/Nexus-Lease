@@ -4,6 +4,7 @@ import { storage } from "../storage";
 import { sendSMS, getTwilioAuthToken } from "../services/twilioClient";
 import { generateAIResponse } from "../services/aiCoordinator";
 import { sendSuccess, sendError, asyncHandler } from "../lib/apiHelpers";
+import { DEFAULT_TENANT_ID } from "../services/mockDataService";
 
 const ALLOW_DEV_BYPASS = process.env.TWILIO_BYPASS_VALIDATION === "true";
 
@@ -70,8 +71,11 @@ export function registerSmsRoutes(app: Express): void {
 
       let conversation = await storage.getLeadConversation(fromNumber);
       
+      const tenantId = conversation?.tenantId || DEFAULT_TENANT_ID;
+      
       if (!conversation) {
         conversation = await storage.createOrUpdateLeadConversation({
+          tenantId,
           prospectId: fromNumber,
           prospectPhone: fromNumber,
           source: "SMS",
@@ -82,6 +86,7 @@ export function registerSmsRoutes(app: Express): void {
       }
 
       await storage.createMessage({
+        tenantId,
         conversationId: conversation.id,
         direction: "INBOUND",
         content: messageBody,
@@ -91,6 +96,7 @@ export function registerSmsRoutes(app: Express): void {
       });
 
       await storage.createOrUpdateLeadConversation({
+        tenantId,
         prospectId: fromNumber,
         prospectPhone: fromNumber,
         source: "SMS",
@@ -98,7 +104,7 @@ export function registerSmsRoutes(app: Express): void {
         lastMessage: messageBody,
       });
 
-      const existingMessages = await storage.getMessagesForConversation(conversation.id);
+      const existingMessages = await storage.getMessagesForConversation(tenantId, conversation.id);
       const messageHistory = existingMessages.map(m => ({
         role: (m.direction === "INBOUND" ? "user" : "assistant") as "user" | "assistant",
         content: m.content,
@@ -115,6 +121,7 @@ export function registerSmsRoutes(app: Express): void {
       const aiResponse = await generateAIResponse(context);
 
       await storage.createMessage({
+        tenantId,
         conversationId: conversation.id,
         direction: "OUTBOUND",
         content: aiResponse,
@@ -122,6 +129,7 @@ export function registerSmsRoutes(app: Express): void {
       });
 
       await storage.createOrUpdateLeadConversation({
+        tenantId,
         prospectId: fromNumber,
         prospectPhone: fromNumber,
         source: "SMS",

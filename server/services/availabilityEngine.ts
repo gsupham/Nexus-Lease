@@ -17,10 +17,10 @@ export interface SoftLockResult {
 }
 
 export class AvailabilityEngine {
-  async checkAvailability(unitId: string, startTimeUtc: Date, endTimeUtc: Date): Promise<AvailabilityCheckResult> {
+  async checkAvailability(tenantId: string, unitId: string, startTimeUtc: Date, endTimeUtc: Date): Promise<AvailabilityCheckResult> {
     const conflicts: string[] = [];
 
-    const existingEntries = await storage.getAvailabilityForUnit(unitId, startTimeUtc, endTimeUtc);
+    const existingEntries = await storage.getAvailabilityForUnit(tenantId, unitId, startTimeUtc, endTimeUtc);
 
     for (const entry of existingEntries) {
       if (entry.status === "BOOKED") {
@@ -55,7 +55,7 @@ export class AvailabilityEngine {
     startTimeUtc: Date,
     endTimeUtc: Date
   ): Promise<SoftLockResult> {
-    const availCheck = await this.checkAvailability(unitId, startTimeUtc, endTimeUtc);
+    const availCheck = await this.checkAvailability(tenantId, unitId, startTimeUtc, endTimeUtc);
 
     if (!availCheck.available) {
       return {

@@ -25,28 +25,29 @@ export const db = drizzle(pool);
 
 export interface IStorage {
   createProperty(property: InsertProperty): Promise<Property>;
-  getProperties(): Promise<Property[]>;
-  getProperty(id: string): Promise<Property | undefined>;
+  getProperties(tenantId: string): Promise<Property[]>;
+  getProperty(tenantId: string, id: string): Promise<Property | undefined>;
   
   createUnit(unit: InsertUnit): Promise<Unit>;
-  getUnits(propertyId?: string): Promise<Unit[]>;
-  getUnit(id: string): Promise<Unit | undefined>;
+  getUnits(tenantId: string, propertyId?: string): Promise<Unit[]>;
+  getUnit(tenantId: string, id: string): Promise<Unit | undefined>;
   updateUnitStatus(id: string, status: "Vacant" | "Occupied" | "Notice"): Promise<void>;
   updateUnitAgent(id: string, agentId: string | null): Promise<Unit | undefined>;
   
   createAgent(agent: InsertAgent): Promise<Agent>;
-  getAgent(id: string): Promise<Agent | undefined>;
-  getAgents(propertyId?: string): Promise<Agent[]>;
+  getAgent(tenantId: string, id: string): Promise<Agent | undefined>;
+  getAgentByIdForAuth(id: string): Promise<Agent | undefined>;
+  getAgents(tenantId: string, propertyId?: string): Promise<Agent[]>;
   
   createAvailabilityEntry(entry: InsertAvailabilityCache): Promise<AvailabilityCache>;
   getAvailabilityEntryById(id: string): Promise<AvailabilityCache | undefined>;
-  getAvailabilityForUnit(unitId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]>;
+  getAvailabilityForUnit(tenantId: string, unitId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]>;
   updateAvailabilityEntryStatus(id: string, status: "AVAILABLE" | "SOFT_LOCK" | "BOOKED" | "PMS_BLOCKED"): Promise<void>;
   expireSlotLocks(): Promise<void>;
   deleteAvailabilityEntry(id: string): Promise<boolean>;
   
   createSoftLock(lock: InsertSoftLock): Promise<SoftLock>;
-  getSoftLocks(slotId?: string): Promise<SoftLock[]>;
+  getSoftLocks(tenantId: string, slotId?: string): Promise<SoftLock[]>;
   getSoftLockById(id: string): Promise<SoftLock | undefined>;
   getSoftLocksByProspectId(prospectId: string): Promise<SoftLock[]>;
   getExpiredSoftLocks(): Promise<SoftLock[]>;
@@ -55,24 +56,24 @@ export interface IStorage {
   
   createOrUpdateLeadConversation(conversation: InsertLeadConversation): Promise<LeadConversation>;
   getLeadConversation(prospectId: string): Promise<LeadConversation | undefined>;
-  getLeadConversationById(id: string): Promise<LeadConversation | undefined>;
-  getLeadConversations(filters?: { source?: string; state?: string; disposition?: string }): Promise<LeadConversation[]>;
+  getLeadConversationById(tenantId: string, id: string): Promise<LeadConversation | undefined>;
+  getLeadConversations(tenantId: string, filters?: { source?: string; state?: string; disposition?: string }): Promise<LeadConversation[]>;
   updateLeadConversationState(prospectId: string, state: string, pmsSyncStatus?: string): Promise<void>;
   updateLeadDisposition(id: string, disposition: string): Promise<void>;
   
   createMessage(message: InsertMessage): Promise<Message>;
-  getMessagesForConversation(conversationId: string): Promise<Message[]>;
+  getMessagesForConversation(tenantId: string, conversationId: string): Promise<Message[]>;
   
   createActionLog(log: InsertActionLog): Promise<ActionLog>;
-  getActionLogs(filters?: { actorId?: string; action?: string; since?: Date }): Promise<ActionLog[]>;
+  getActionLogs(tenantId: string, filters?: { actorId?: string; action?: string; since?: Date }): Promise<ActionLog[]>;
   getActionLogCount(action: string, actorId: string, since: Date): Promise<number>;
   
-  getPropertyWithVacancyCounts(): Promise<Array<Property & { vacantCount: number; totalCount: number }>>;
-  getLeadStats(): Promise<{ bySource: Record<string, number>; byState: Record<string, number>; total: number }>;
+  getPropertyWithVacancyCounts(tenantId: string): Promise<Array<Property & { vacantCount: number; totalCount: number }>>;
+  getLeadStats(tenantId: string): Promise<{ bySource: Record<string, number>; byState: Record<string, number>; total: number }>;
   
   confirmBookingTransaction(slotId: string, softLockId: string, prospectId: string): Promise<void>;
   
-  getAppointments(filters?: { 
+  getAppointments(tenantId: string, filters?: { 
     propertyId?: string; 
     unitId?: string; 
     agentId?: string; 
@@ -105,12 +106,12 @@ export class DbStorage implements IStorage {
     return result;
   }
 
-  async getProperties(): Promise<Property[]> {
-    return await db.select().from(properties);
+  async getProperties(tenantId: string): Promise<Property[]> {
+    return await db.select().from(properties).where(eq(properties.tenantId, tenantId));
   }
 
-  async getProperty(id: string): Promise<Property | undefined> {
-    const [result] = await db.select().from(properties).where(eq(properties.id, id));
+  async getProperty(tenantId: string, id: string): Promise<Property | undefined> {
+    const [result] = await db.select().from(properties).where(and(eq(properties.tenantId, tenantId), eq(properties.id, id)));
     return result;
   }
 
@@ -119,15 +120,16 @@ export class DbStorage implements IStorage {
     return result;
   }
 
-  async getUnits(propertyId?: string): Promise<Unit[]> {
+  async getUnits(tenantId: string, propertyId?: string): Promise<Unit[]> {
+    const conditions = [eq(units.tenantId, tenantId)];
     if (propertyId) {
-      return await db.select().from(units).where(eq(units.propertyId, propertyId));
+      conditions.push(eq(units.propertyId, propertyId));
     }
-    return await db.select().from(units);
+    return await db.select().from(units).where(and(...conditions));
   }
 
-  async getUnit(id: string): Promise<Unit | undefined> {
-    const [result] = await db.select().from(units).where(eq(units.id, id));
+  async getUnit(tenantId: string, id: string): Promise<Unit | undefined> {
+    const [result] = await db.select().from(units).where(and(eq(units.tenantId, tenantId), eq(units.id, id)));
     return result;
   }
 
@@ -145,16 +147,22 @@ export class DbStorage implements IStorage {
     return result;
   }
 
-  async getAgent(id: string): Promise<Agent | undefined> {
+  async getAgent(tenantId: string, id: string): Promise<Agent | undefined> {
+    const [result] = await db.select().from(agents).where(and(eq(agents.tenantId, tenantId), eq(agents.id, id)));
+    return result;
+  }
+
+  async getAgentByIdForAuth(id: string): Promise<Agent | undefined> {
     const [result] = await db.select().from(agents).where(eq(agents.id, id));
     return result;
   }
 
-  async getAgents(propertyId?: string): Promise<Agent[]> {
+  async getAgents(tenantId: string, propertyId?: string): Promise<Agent[]> {
+    const conditions = [eq(agents.tenantId, tenantId)];
     if (propertyId) {
-      return await db.select().from(agents).where(eq(agents.propertyIdLink, propertyId));
+      conditions.push(eq(agents.propertyIdLink, propertyId));
     }
-    return await db.select().from(agents);
+    return await db.select().from(agents).where(and(...conditions));
   }
 
   async createAvailabilityEntry(entry: InsertAvailabilityCache): Promise<AvailabilityCache> {
@@ -167,12 +175,13 @@ export class DbStorage implements IStorage {
     return result;
   }
 
-  async getAvailabilityForUnit(unitId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]> {
+  async getAvailabilityForUnit(tenantId: string, unitId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]> {
     return await db
       .select()
       .from(availabilityCache)
       .where(
         and(
+          eq(availabilityCache.tenantId, tenantId),
           eq(availabilityCache.unitId, unitId),
           lte(availabilityCache.startTimeUtc, endTime),
           gte(availabilityCache.endTimeUtc, startTime)
@@ -206,11 +215,12 @@ export class DbStorage implements IStorage {
     return result;
   }
 
-  async getSoftLocks(slotId?: string): Promise<SoftLock[]> {
+  async getSoftLocks(tenantId: string, slotId?: string): Promise<SoftLock[]> {
+    const conditions = [eq(softLocks.tenantId, tenantId)];
     if (slotId) {
-      return await db.select().from(softLocks).where(eq(softLocks.slotId, slotId));
+      conditions.push(eq(softLocks.slotId, slotId));
     }
-    return await db.select().from(softLocks);
+    return await db.select().from(softLocks).where(and(...conditions));
   }
 
   async getSoftLockById(id: string): Promise<SoftLock | undefined> {
@@ -256,14 +266,13 @@ export class DbStorage implements IStorage {
     return result;
   }
 
-  async getLeadConversationById(id: string): Promise<LeadConversation | undefined> {
-    const [result] = await db.select().from(leadConversations).where(eq(leadConversations.id, id));
+  async getLeadConversationById(tenantId: string, id: string): Promise<LeadConversation | undefined> {
+    const [result] = await db.select().from(leadConversations).where(and(eq(leadConversations.tenantId, tenantId), eq(leadConversations.id, id)));
     return result;
   }
 
-  async getLeadConversations(filters?: { source?: string; state?: string; disposition?: string }): Promise<LeadConversation[]> {
-    let query = db.select().from(leadConversations);
-    const conditions = [];
+  async getLeadConversations(tenantId: string, filters?: { source?: string; state?: string; disposition?: string }): Promise<LeadConversation[]> {
+    const conditions = [eq(leadConversations.tenantId, tenantId)];
     
     if (filters?.source) {
       conditions.push(eq(leadConversations.source, filters.source as any));
@@ -275,11 +284,7 @@ export class DbStorage implements IStorage {
       conditions.push(eq(leadConversations.disposition, filters.disposition as any));
     }
     
-    if (conditions.length > 0) {
-      return await db.select().from(leadConversations).where(and(...conditions)).orderBy(desc(leadConversations.updatedAt));
-    }
-    
-    return await db.select().from(leadConversations).orderBy(desc(leadConversations.updatedAt));
+    return await db.select().from(leadConversations).where(and(...conditions)).orderBy(desc(leadConversations.updatedAt));
   }
 
   async updateLeadConversationState(prospectId: string, state: string, pmsSyncStatus?: string): Promise<void> {
@@ -301,12 +306,12 @@ export class DbStorage implements IStorage {
     return result;
   }
 
-  async getMessagesForConversation(conversationId: string): Promise<Message[]> {
-    return await db.select().from(messages).where(eq(messages.conversationId, conversationId)).orderBy(messages.createdAt);
+  async getMessagesForConversation(tenantId: string, conversationId: string): Promise<Message[]> {
+    return await db.select().from(messages).where(and(eq(messages.tenantId, tenantId), eq(messages.conversationId, conversationId))).orderBy(messages.createdAt);
   }
 
-  async getLeadStats(): Promise<{ bySource: Record<string, number>; byState: Record<string, number>; total: number }> {
-    const leads = await db.select().from(leadConversations);
+  async getLeadStats(tenantId: string): Promise<{ bySource: Record<string, number>; byState: Record<string, number>; total: number }> {
+    const leads = await db.select().from(leadConversations).where(eq(leadConversations.tenantId, tenantId));
     const bySource: Record<string, number> = {};
     const byState: Record<string, number> = {};
     
@@ -318,7 +323,7 @@ export class DbStorage implements IStorage {
     return { bySource, byState, total: leads.length };
   }
 
-  async getPropertyWithVacancyCounts(): Promise<Array<Property & { vacantCount: number; totalCount: number }>> {
+  async getPropertyWithVacancyCounts(tenantId: string): Promise<Array<Property & { vacantCount: number; totalCount: number }>> {
     const result = await db
       .select({
         id: properties.id,
@@ -333,6 +338,7 @@ export class DbStorage implements IStorage {
       })
       .from(properties)
       .leftJoin(units, eq(properties.id, units.propertyId))
+      .where(eq(properties.tenantId, tenantId))
       .groupBy(properties.id, properties.metadata, properties.tenantId);
 
     return result.map(row => ({
@@ -347,8 +353,8 @@ export class DbStorage implements IStorage {
     return result;
   }
 
-  async getActionLogs(filters?: { actorId?: string; action?: string; since?: Date }): Promise<ActionLog[]> {
-    const conditions = [];
+  async getActionLogs(tenantId: string, filters?: { actorId?: string; action?: string; since?: Date }): Promise<ActionLog[]> {
+    const conditions = [eq(actionLogs.tenantId, tenantId)];
     
     if (filters?.actorId) {
       conditions.push(eq(actionLogs.actorId, filters.actorId));
@@ -360,11 +366,7 @@ export class DbStorage implements IStorage {
       conditions.push(gte(actionLogs.createdAt, filters.since));
     }
     
-    if (conditions.length > 0) {
-      return await db.select().from(actionLogs).where(and(...conditions)).orderBy(desc(actionLogs.createdAt));
-    }
-    
-    return await db.select().from(actionLogs).orderBy(desc(actionLogs.createdAt)).limit(100);
+    return await db.select().from(actionLogs).where(and(...conditions)).orderBy(desc(actionLogs.createdAt)).limit(100);
   }
 
   async getActionLogCount(action: string, actorId: string, since: Date): Promise<number> {
@@ -396,7 +398,7 @@ export class DbStorage implements IStorage {
     });
   }
 
-  async getAppointments(filters?: { 
+  async getAppointments(tenantId: string, filters?: { 
     propertyId?: string; 
     unitId?: string; 
     agentId?: string; 
@@ -421,7 +423,7 @@ export class DbStorage implements IStorage {
     conversationState: string | null;
     softLockExpiresAt: Date | null;
   }>> {
-    const conditions = [];
+    const conditions = [eq(availabilityCache.tenantId, tenantId)];
     
     const statusFilter = filters?.status || ["SOFT_LOCK", "BOOKED"];
     conditions.push(inArray(availabilityCache.status, statusFilter as any));
