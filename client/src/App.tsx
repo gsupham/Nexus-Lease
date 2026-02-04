@@ -19,6 +19,9 @@ import CalendarView from "@/pages/calendar-view";
 import AdminPage from "@/pages/admin";
 import About from "@/pages/about";
 import NotFound from "@/pages/not-found";
+import PublicPropertyList from "@/pages/public/property-list";
+import PublicPropertyPage from "@/pages/public/property-page";
+import PublicUnitPage from "@/pages/public/unit-page";
 
 function ProtectedRouter() {
   return (
@@ -51,6 +54,9 @@ function App() {
           <Toaster />
           <Switch>
             <Route path="/login" component={LoginPage} />
+            <Route path="/p" component={PublicPropertyList} />
+            <Route path="/p/:id" component={PublicPropertyPage} />
+            <Route path="/p/:propertyId/units/:unitId" component={PublicUnitPage} />
             <Route component={ProtectedRouter} />
           </Switch>
         </TooltipProvider>

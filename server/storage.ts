@@ -73,6 +73,12 @@ export interface IStorage {
   
   confirmBookingTransaction(slotId: string, softLockId: string, prospectId: string): Promise<void>;
   
+  getPublishedProperties(tenantId: string): Promise<Property[]>;
+  getPublishedPropertyById(propertyId: string): Promise<Property | undefined>;
+  getPublishedUnitsForProperty(propertyId: string): Promise<Unit[]>;
+  getPublishedUnitById(unitId: string): Promise<Unit | undefined>;
+  getPublicAvailabilityForUnit(unitId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]>;
+  
   getAppointments(tenantId: string, filters?: { 
     propertyId?: string; 
     unitId?: string; 
@@ -330,6 +336,10 @@ export class DbStorage implements IStorage {
         name: properties.name,
         address: properties.address,
         timezone: properties.timezone,
+        headline: properties.headline,
+        publicDescription: properties.publicDescription,
+        photos: properties.photos,
+        isPublished: properties.isPublished,
         metadata: properties.metadata,
         createdAt: properties.createdAt,
         tenantId: properties.tenantId,
@@ -555,6 +565,35 @@ export class DbStorage implements IStorage {
     }
 
     return filteredResults;
+  }
+
+  async getPublishedProperties(tenantId: string): Promise<Property[]> {
+    return await db.select().from(properties).where(and(eq(properties.tenantId, tenantId), eq(properties.isPublished, "true")));
+  }
+
+  async getPublishedPropertyById(propertyId: string): Promise<Property | undefined> {
+    const [result] = await db.select().from(properties).where(and(eq(properties.id, propertyId), eq(properties.isPublished, "true")));
+    return result;
+  }
+
+  async getPublishedUnitsForProperty(propertyId: string): Promise<Unit[]> {
+    return await db.select().from(units).where(and(eq(units.propertyId, propertyId), eq(units.isPublished, "true")));
+  }
+
+  async getPublishedUnitById(unitId: string): Promise<Unit | undefined> {
+    const [result] = await db.select().from(units).where(and(eq(units.id, unitId), eq(units.isPublished, "true")));
+    return result;
+  }
+
+  async getPublicAvailabilityForUnit(unitId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]> {
+    return await db.select().from(availabilityCache).where(
+      and(
+        eq(availabilityCache.unitId, unitId),
+        eq(availabilityCache.status, "AVAILABLE"),
+        gte(availabilityCache.startTimeUtc, startTime),
+        lte(availabilityCache.endTimeUtc, endTime)
+      )
+    );
   }
 }
 

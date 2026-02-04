@@ -7,10 +7,12 @@ import { writeBackQueue } from "./services/pmsAdapter";
 import { bookingService } from "./services/bookingService";
 import { registerSmsRoutes } from "./routes/smsRoutes";
 import authRoutes from "./routes/authRoutes";
+import publicRoutes from "./routes/publicRoutes";
 import { setupAuth } from "./services/authService";
 import { getHealthStatus } from "./services/healthService";
 import { getAllMetrics } from "./services/metricsService";
 import { requireTenant } from "./middleware/tenantMiddleware";
+import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 import { z } from "zod";
 import { sendSuccess, sendNotFound, sendServerError, sendValidationError, sendError, validateBody, asyncHandler, formatZodErrors } from "./lib/apiHelpers";
 
@@ -34,7 +36,9 @@ export async function registerRoutes(
   
   setupAuth(app);
   app.use("/api/auth", authRoutes);
+  app.use("/api/public", publicRoutes);
   
+  registerObjectStorageRoutes(app);
   registerSmsRoutes(app);
   
   app.post("/api/seed", asyncHandler(async (req, res) => {
