@@ -1,0 +1,22 @@
+Next  there is another concept that I'd like to explore.  
+
+1.	Much of the calendaring and scheduling of tours could happen through a public website.  If the prospects website showing these properties isn't great....well our system might as well extend that far since we have the data to make this self service on that platform.  But if we take all this data and publish it to a public website we could also inject an ai chatbot into that experience.  And in the back of our minds what we are also developing is a way for somebody to book an appointment with just a text exchange but never visiting the website.  To be clear I'm discussing extending this to an actual content management system.  It s
+2.	should be simple but attractive.  Ideally there would be a home page for the company, a home page for each property (like you have) and a detailed page with each unit.  Besides adding public pages I think photos are the only thing we are missing to enable this.  Lets plan and review this addition before we tackle Twilio and the ai agent
+3. The "AI-Native CMS" Opportunity
+Since you are building an AI-first app, your CMS shouldn't just be "drag and drop." It should be "Generative."
+•	The Problem with current CMS (RentCafe/G5): If a property manager wants to change a "Special" (e.g., "$500 off first month"), they have to log in to a clunky dashboard and manually update text.
+•	Your Opportunity: Your AI Agent already knows the vacancy status.
+o	AI Content Generation: "Hey AI, we have four 2-bedrooms sitting empty. Update the website banner to show a move-in special for those specific units and blast it to our lead list."
+o	Dynamic Landing Pages: The AI can generate a unique landing page for a specific prospect it’s texting, showing only the units they discussed.
+4. Integration Reality Check
+To integrate with Yardi Voyager, you typically need to join the Yardi Standard Interface Partnership (SIP).
+•	The Cost: It can cost ~$15k–$25k/year just to be an "official" partner with "Write" access.
+•	The Workaround: Many start-ups use Screen Scraping or Email Parsing for the MVP, then pay for the API once they have 10+ buildings signed up.
+Strategic Recommendation for your Framework
+If you build the CMS, don't build it from scratch. Use Headless CMS technology (like Strapi, Sanity, or Contentful).
+1.	Your Data Bus (the backend we designed) sends data to the Headless CMS.
+2.	The CMS feeds a Next.js frontend.
+3.	The AI Agent has "Editor" permissions to the CMS, allowing it to update website content based on real-time inventory.
+But if your are going to build it we need to also keep the full picture in mind so we don’t paint ourselves into a corner later.  Also, we need to respect the existing file structure for the code base.  We need to meticulously following existing design patterns and structures, especially when it comes to managing data and the api call and response formats.
+
+Create a plan for including the basics of publishing these (at a minimum we need to add photos).  I don’t wat to go nuts but instead provide a framework that the above can be built on later
