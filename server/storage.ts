@@ -56,8 +56,9 @@ export interface IStorage {
   createOrUpdateLeadConversation(conversation: InsertLeadConversation): Promise<LeadConversation>;
   getLeadConversation(prospectId: string): Promise<LeadConversation | undefined>;
   getLeadConversationById(id: string): Promise<LeadConversation | undefined>;
-  getLeadConversations(filters?: { source?: string; state?: string }): Promise<LeadConversation[]>;
+  getLeadConversations(filters?: { source?: string; state?: string; disposition?: string }): Promise<LeadConversation[]>;
   updateLeadConversationState(prospectId: string, state: string, pmsSyncStatus?: string): Promise<void>;
+  updateLeadDisposition(id: string, disposition: string): Promise<void>;
   
   createMessage(message: InsertMessage): Promise<Message>;
   getMessagesForConversation(conversationId: string): Promise<Message[]>;
@@ -260,7 +261,7 @@ export class DbStorage implements IStorage {
     return result;
   }
 
-  async getLeadConversations(filters?: { source?: string; state?: string }): Promise<LeadConversation[]> {
+  async getLeadConversations(filters?: { source?: string; state?: string; disposition?: string }): Promise<LeadConversation[]> {
     let query = db.select().from(leadConversations);
     const conditions = [];
     
@@ -269,6 +270,9 @@ export class DbStorage implements IStorage {
     }
     if (filters?.state) {
       conditions.push(eq(leadConversations.currentState, filters.state as any));
+    }
+    if (filters?.disposition) {
+      conditions.push(eq(leadConversations.disposition, filters.disposition as any));
     }
     
     if (conditions.length > 0) {
@@ -284,6 +288,12 @@ export class DbStorage implements IStorage {
       updateData.pmsSyncStatus = pmsSyncStatus;
     }
     await db.update(leadConversations).set(updateData).where(eq(leadConversations.prospectId, prospectId));
+  }
+
+  async updateLeadDisposition(id: string, disposition: string): Promise<void> {
+    await db.update(leadConversations)
+      .set({ disposition: disposition as any, updatedAt: new Date() })
+      .where(eq(leadConversations.id, id));
   }
 
   async createMessage(message: InsertMessage): Promise<Message> {

@@ -278,7 +278,8 @@ export async function registerRoutes(
   app.get("/api/leads", asyncHandler(async (req, res) => {
     const source = req.query.source as string | undefined;
     const state = req.query.state as string | undefined;
-    const leads = await storage.getLeadConversations({ source, state });
+    const disposition = req.query.disposition as string | undefined;
+    const leads = await storage.getLeadConversations({ source, state, disposition });
     sendSuccess(res, leads);
   }));
 
@@ -298,6 +299,26 @@ export async function registerRoutes(
   app.get("/api/leads/:id/messages", asyncHandler(async (req, res) => {
     const messages = await storage.getMessagesForConversation(req.params.id);
     sendSuccess(res, messages);
+  }));
+
+  const updateDispositionSchema = z.object({
+    disposition: z.enum(["NO_AVAILABILITY", "DECLINED", "NO_RESPONSE", "BOOKED"]),
+  });
+
+  app.patch("/api/leads/:id/disposition", asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const lead = await storage.getLeadConversationById(id);
+    if (!lead) {
+      return sendNotFound(res, "Lead");
+    }
+    
+    const parsed = updateDispositionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendValidationError(res, formatZodErrors(parsed.error.errors));
+    }
+    
+    await storage.updateLeadDisposition(id, parsed.data.disposition);
+    sendSuccess(res, { message: "Disposition updated", disposition: parsed.data.disposition });
   }));
 
   app.get("/api/appointments", asyncHandler(async (req, res) => {

@@ -82,3 +82,20 @@ export const AVAILABILITY_STATUS_COLORS: Record<AvailabilityStatus, string> = {
   BOOKED: "bg-blue-500/10 text-blue-400 border-blue-500/30",
   PMS_BLOCKED: "bg-red-500/10 text-red-400 border-red-500/30",
 };
+
+export const DISPOSITIONS = ["NO_AVAILABILITY", "DECLINED", "NO_RESPONSE", "BOOKED"] as const;
+export type Disposition = typeof DISPOSITIONS[number];
+
+export const DISPOSITION_LABELS: Record<string, string> = {
+  NO_AVAILABILITY: "No Availability",
+  DECLINED: "Declined",
+  NO_RESPONSE: "No Response",
+  BOOKED: "Booked",
+};
+
+export const DISPOSITION_COLORS: Record<string, string> = {
+  NO_AVAILABILITY: "bg-orange-500/20 text-orange-400 border-orange-500/30",
+  DECLINED: "bg-red-500/20 text-red-400 border-red-500/30",
+  NO_RESPONSE: "bg-gray-500/20 text-gray-400 border-gray-500/30",
+  BOOKED: "bg-green-500/20 text-green-400 border-green-500/30",
+};

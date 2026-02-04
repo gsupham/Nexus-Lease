@@ -14,6 +14,7 @@ export const messageDirectionEnum = pgEnum("message_direction", ["INBOUND", "OUT
 export const pmsSyncStatusEnum = pgEnum("pms_sync_status", ["NOT_APPLICABLE", "PENDING", "SYNCED", "FAILED"]);
 export const agentRoleEnum = pgEnum("agent_role", ["ADMIN", "MANAGER", "AGENT"]);
 export const actorTypeEnum = pgEnum("actor_type", ["AI", "HUMAN"]);
+export const dispositionEnum = pgEnum("disposition", ["NO_AVAILABILITY", "DECLINED", "NO_RESPONSE", "BOOKED"]);
 
 export const properties = pgTable("properties", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -81,6 +82,7 @@ export const leadConversations = pgTable("lead_conversations", {
   source: leadSourceEnum("source").notNull().default("OTHER"),
   lastMessage: text("last_message"),
   currentState: conversationStateEnum("current_state").notNull().default("INQUIRY"),
+  disposition: dispositionEnum("disposition"),
   lastSlotOfferedId: varchar("last_slot_offered_id").references(() => availabilityCache.id, { onDelete: "set null" }),
   pmsSyncStatus: pmsSyncStatusEnum("pms_sync_status").notNull().default("NOT_APPLICABLE"),
   activeUnitId: varchar("active_unit_id").references(() => units.id, { onDelete: "set null" }),

@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useState } from "react";
 import { MessageSquare, Phone, Globe, Facebook, Building, Users, TrendingUp, Clock } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
-import { SOURCE_LABELS, STATE_LABELS, STATE_COLORS } from "@/lib/constants";
+import { SOURCE_LABELS, STATE_LABELS, STATE_COLORS, DISPOSITION_LABELS, DISPOSITION_COLORS, DISPOSITIONS } from "@/lib/constants";
 import type { LeadConversation } from "@shared/schema";
 
 interface LeadStats {
@@ -28,6 +28,7 @@ const SOURCE_ICONS: Record<string, React.ReactNode> = {
 export default function LeadsPage() {
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [stateFilter, setStateFilter] = useState<string>("all");
+  const [dispositionFilter, setDispositionFilter] = useState<string>("all");
 
   const { data: stats, isLoading: statsLoading } = useQuery<LeadStats>({
     queryKey: ["leads-stats"],
@@ -39,11 +40,12 @@ export default function LeadsPage() {
   });
 
   const { data: leads, isLoading: leadsLoading } = useQuery<LeadConversation[]>({
-    queryKey: ["leads", sourceFilter, stateFilter],
+    queryKey: ["leads", sourceFilter, stateFilter, dispositionFilter],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (sourceFilter !== "all") params.set("source", sourceFilter);
       if (stateFilter !== "all") params.set("state", stateFilter);
+      if (dispositionFilter !== "all") params.set("disposition", dispositionFilter);
       const res = await fetch(`/api/leads?${params.toString()}`);
       if (!res.ok) throw new Error("Failed to fetch leads");
       return res.json();
@@ -156,6 +158,21 @@ export default function LeadsPage() {
             </SelectContent>
           </Select>
         </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-muted-foreground">Outcome:</span>
+          <Select value={dispositionFilter} onValueChange={setDispositionFilter}>
+            <SelectTrigger className="w-[160px]" data-testid="filter-disposition">
+              <SelectValue placeholder="All Outcomes" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Outcomes</SelectItem>
+              {DISPOSITIONS.map((key) => (
+                <SelectItem key={key} value={key}>{DISPOSITION_LABELS[key]}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       <Card>
@@ -171,6 +188,7 @@ export default function LeadsPage() {
                   <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Contact</th>
                   <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Source</th>
                   <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Status</th>
+                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Outcome</th>
                   <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Last Message</th>
                   <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Updated</th>
                 </tr>
@@ -203,6 +221,15 @@ export default function LeadsPage() {
                         </Badge>
                       </td>
                       <td className="py-3 px-4">
+                        {lead.disposition ? (
+                          <Badge variant="outline" className={DISPOSITION_COLORS[lead.disposition] || ""} data-testid={`badge-disposition-${lead.id}`}>
+                            {DISPOSITION_LABELS[lead.disposition] || lead.disposition}
+                          </Badge>
+                        ) : (
+                          <span className="text-sm text-muted-foreground" data-testid={`text-disposition-${lead.id}`}>Open</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4">
                         <div className="text-sm text-muted-foreground truncate max-w-[250px]" data-testid={`text-message-${lead.id}`}>
                           {lead.lastMessage || "-"}
                         </div>
@@ -217,7 +244,7 @@ export default function LeadsPage() {
                 ))}
                 {(!leads || leads.length === 0) && (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-muted-foreground">
+                    <td colSpan={7} className="py-8 text-center text-muted-foreground">
                       No leads found. Try adjusting your filters or wait for inbound leads.
                     </td>
                   </tr>

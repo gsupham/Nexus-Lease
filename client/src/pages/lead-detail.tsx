@@ -1,11 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useParams, Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, User, Mail, Phone, MessageSquare, Building, Calendar, Clock } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ArrowLeft, User, Mail, Phone, MessageSquare, Building, Calendar, Clock, CheckCircle } from "lucide-react";
 import { format } from "date-fns";
-import { SOURCE_COLORS, STATE_COLORS } from "@/lib/constants";
+import { toast } from "sonner";
+import { SOURCE_COLORS, STATE_COLORS, DISPOSITION_LABELS, DISPOSITION_COLORS, DISPOSITIONS } from "@/lib/constants";
 
 interface Lead {
   id: string;
@@ -16,6 +18,7 @@ interface Lead {
   source: string;
   lastMessage: string | null;
   currentState: string;
+  disposition: string | null;
   lastSlotOfferedId: string | null;
   pmsSyncStatus: string;
   activeUnitId: string | null;
@@ -55,6 +58,27 @@ interface Property {
 
 export default function LeadDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const queryClient = useQueryClient();
+
+  const updateDispositionMutation = useMutation({
+    mutationFn: async (disposition: string) => {
+      const res = await fetch(`/api/leads/${id}/disposition`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ disposition }),
+      });
+      if (!res.ok) throw new Error("Failed to update disposition");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["lead", id] });
+      queryClient.invalidateQueries({ queryKey: ["leads"] });
+      toast.success("Outcome updated successfully");
+    },
+    onError: () => {
+      toast.error("Failed to update outcome");
+    },
+  });
 
   const { data: lead, isLoading: leadLoading } = useQuery<Lead>({
     queryKey: ["lead", id],
@@ -218,6 +242,44 @@ export default function LeadDetailPage() {
               ) : (
                 <div className="text-sm text-muted-foreground">
                   <p>Unassigned - AI Coordinator handling</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <CheckCircle className="h-5 w-5" />
+                Request Outcome
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {lead.disposition ? (
+                <div className="space-y-3">
+                  <Badge variant="outline" className={DISPOSITION_COLORS[lead.disposition] || ""} data-testid="badge-current-disposition">
+                    {DISPOSITION_LABELS[lead.disposition] || lead.disposition}
+                  </Badge>
+                  <p className="text-sm text-muted-foreground">This request has been closed.</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-sm text-muted-foreground">Set an outcome to close this request:</p>
+                  <Select 
+                    onValueChange={(value) => updateDispositionMutation.mutate(value)}
+                    disabled={updateDispositionMutation.isPending}
+                  >
+                    <SelectTrigger className="w-full" data-testid="select-disposition">
+                      <SelectValue placeholder="Select outcome..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {DISPOSITIONS.map((key) => (
+                        <SelectItem key={key} value={key} data-testid={`option-disposition-${key}`}>
+                          {DISPOSITION_LABELS[key]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               )}
             </CardContent>
