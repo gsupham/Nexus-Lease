@@ -94,9 +94,20 @@ export default function PublicPropertyPage() {
           <div className="mb-8">
             {property.photos.length > 0 ? (
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {property.photos.slice(0, 3).map((photo, i) => (
-                  <div key={i} className={`rounded-lg overflow-hidden ${i === 0 ? 'md:col-span-2 md:row-span-2' : ''}`}>
-                    <img src={photo} alt={`${property.name} - ${i + 1}`} className="w-full h-full object-cover" />
+                {property.photos.map((photo, i) => (
+                  <div 
+                    key={i} 
+                    className={`rounded-lg overflow-hidden cursor-pointer hover:opacity-90 transition-opacity ${
+                      i === 0 ? 'md:col-span-2 md:row-span-2 aspect-video md:aspect-auto' : 'aspect-video'
+                    }`}
+                    onClick={() => window.open(photo, '_blank')}
+                  >
+                    <img 
+                      src={photo} 
+                      alt={`${property.name} - ${i + 1}`} 
+                      className="w-full h-full object-cover" 
+                      data-testid={`img-property-photo-${i}`}
+                    />
                   </div>
                 ))}
               </div>

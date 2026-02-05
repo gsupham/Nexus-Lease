@@ -109,9 +109,20 @@ export default function PublicUnitPage() {
           <div className="mb-8">
             {unit.photos.length > 0 ? (
               <div className="grid gap-4 md:grid-cols-3">
-                {unit.photos.slice(0, 4).map((photo, i) => (
-                  <div key={i} className={`rounded-lg overflow-hidden ${i === 0 ? 'md:col-span-2 md:row-span-2 h-80' : 'h-38'}`}>
-                    <img src={photo} alt={`Unit ${unit.unitNumber} - ${i + 1}`} className="w-full h-full object-cover" />
+                {unit.photos.map((photo, i) => (
+                  <div 
+                    key={i} 
+                    className={`rounded-lg overflow-hidden cursor-pointer hover:opacity-90 transition-opacity ${
+                      i === 0 ? 'md:col-span-2 md:row-span-2 h-80' : 'h-38 aspect-video md:aspect-auto'
+                    }`}
+                    onClick={() => window.open(photo, '_blank')}
+                  >
+                    <img 
+                      src={photo} 
+                      alt={`Unit ${unit.unitNumber} - ${i + 1}`} 
+                      className="w-full h-full object-cover" 
+                      data-testid={`img-unit-photo-${i}`}
+                    />
                   </div>
                 ))}
               </div>
