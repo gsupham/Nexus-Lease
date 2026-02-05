@@ -110,6 +110,24 @@ export async function registerRoutes(
     sendSuccess(res, property);
   }));
 
+  const updateDetailsSchema = z.object({
+    headline: z.string().nullable().optional(),
+    publicDescription: z.string().nullable().optional(),
+  });
+
+  app.patch("/api/properties/:id/details", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const validation = validateBody(updateDetailsSchema, req.body);
+    if (!validation.success) {
+      return sendValidationError(res, validation.errors);
+    }
+    const property = await storage.updatePropertyDetails(tenantId, req.params.id, validation.data);
+    if (!property) {
+      return sendNotFound(res, "Property");
+    }
+    sendSuccess(res, property);
+  }));
+
   app.patch("/api/units/:id/photos", requireTenant, asyncHandler(async (req, res) => {
     const tenantId = getTenantId(req);
     const validation = validateBody(updatePhotosSchema, req.body);
@@ -117,6 +135,19 @@ export async function registerRoutes(
       return sendValidationError(res, validation.errors);
     }
     const unit = await storage.updateUnitPhotos(tenantId, req.params.id, validation.data.photos);
+    if (!unit) {
+      return sendNotFound(res, "Unit");
+    }
+    sendSuccess(res, unit);
+  }));
+
+  app.patch("/api/units/:id/details", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const validation = validateBody(updateDetailsSchema, req.body);
+    if (!validation.success) {
+      return sendValidationError(res, validation.errors);
+    }
+    const unit = await storage.updateUnitDetails(tenantId, req.params.id, validation.data);
     if (!unit) {
       return sendNotFound(res, "Unit");
     }
