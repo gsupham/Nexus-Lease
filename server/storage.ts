@@ -27,12 +27,14 @@ export interface IStorage {
   createProperty(property: InsertProperty): Promise<Property>;
   getProperties(tenantId: string): Promise<Property[]>;
   getProperty(tenantId: string, id: string): Promise<Property | undefined>;
+  updatePropertyPhotos(tenantId: string, id: string, photos: string[]): Promise<Property | undefined>;
   
   createUnit(unit: InsertUnit): Promise<Unit>;
   getUnits(tenantId: string, propertyId?: string): Promise<Unit[]>;
   getUnit(tenantId: string, id: string): Promise<Unit | undefined>;
   updateUnitStatus(id: string, status: "Vacant" | "Occupied" | "Notice"): Promise<void>;
   updateUnitAgent(id: string, agentId: string | null): Promise<Unit | undefined>;
+  updateUnitPhotos(tenantId: string, id: string, photos: string[]): Promise<Unit | undefined>;
   
   createAgent(agent: InsertAgent): Promise<Agent>;
   getAgent(tenantId: string, id: string): Promise<Agent | undefined>;
@@ -121,6 +123,11 @@ export class DbStorage implements IStorage {
     return result;
   }
 
+  async updatePropertyPhotos(tenantId: string, id: string, photos: string[]): Promise<Property | undefined> {
+    const [result] = await db.update(properties).set({ photos }).where(and(eq(properties.tenantId, tenantId), eq(properties.id, id))).returning();
+    return result;
+  }
+
   async createUnit(unit: InsertUnit): Promise<Unit> {
     const [result] = await db.insert(units).values(unit).returning();
     return result;
@@ -145,6 +152,11 @@ export class DbStorage implements IStorage {
 
   async updateUnitAgent(id: string, agentId: string | null): Promise<Unit | undefined> {
     const [result] = await db.update(units).set({ assignedAgentId: agentId }).where(eq(units.id, id)).returning();
+    return result;
+  }
+
+  async updateUnitPhotos(tenantId: string, id: string, photos: string[]): Promise<Unit | undefined> {
+    const [result] = await db.update(units).set({ photos }).where(and(eq(units.tenantId, tenantId), eq(units.id, id))).returning();
     return result;
   }
 

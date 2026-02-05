@@ -29,6 +29,10 @@ const updateUnitAgentSchema = z.object({
   agentId: z.string().nullable().optional(),
 });
 
+const updatePhotosSchema = z.object({
+  photos: z.array(z.string()),
+});
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -87,6 +91,32 @@ export async function registerRoutes(
       return sendValidationError(res, validation.errors);
     }
     const unit = await storage.updateUnitAgent(req.params.id, validation.data.agentId || null);
+    if (!unit) {
+      return sendNotFound(res, "Unit");
+    }
+    sendSuccess(res, unit);
+  }));
+
+  app.patch("/api/properties/:id/photos", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const validation = validateBody(updatePhotosSchema, req.body);
+    if (!validation.success) {
+      return sendValidationError(res, validation.errors);
+    }
+    const property = await storage.updatePropertyPhotos(tenantId, req.params.id, validation.data.photos);
+    if (!property) {
+      return sendNotFound(res, "Property");
+    }
+    sendSuccess(res, property);
+  }));
+
+  app.patch("/api/units/:id/photos", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const validation = validateBody(updatePhotosSchema, req.body);
+    if (!validation.success) {
+      return sendValidationError(res, validation.errors);
+    }
+    const unit = await storage.updateUnitPhotos(tenantId, req.params.id, validation.data.photos);
     if (!unit) {
       return sendNotFound(res, "Unit");
     }

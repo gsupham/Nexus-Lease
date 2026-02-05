@@ -4,7 +4,8 @@ import { Link, useParams } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Calendar, Clock, Lock, Unlock, Plus, Bed, Bath, Square, Home, Tag, User, Phone, Mail, MessageSquare, ExternalLink } from "lucide-react";
+import { ArrowLeft, Calendar, Clock, Lock, Unlock, Plus, Bed, Bath, Square, Home, Tag, User, Phone, Mail, MessageSquare, ExternalLink, Image, X } from "lucide-react";
+import { ObjectUploader } from "@/components/ObjectUploader";
 import {
   Select,
   SelectContent,
@@ -36,6 +37,9 @@ interface Unit {
   floorPlan: string | null;
   amenities: string[] | null;
   assignedAgentId: string | null;
+  photos: string[] | null;
+  headline: string | null;
+  publicDescription: string | null;
 }
 
 interface Agent {
@@ -242,6 +246,53 @@ export default function UnitDetail() {
 
   const selectedAppointment = appointments?.find(a => a.id === selectedSlotId) || null;
 
+  const updatePhotosMutation = useMutation({
+    mutationFn: async (photos: string[]) => {
+      const res = await fetch(`/api/units/${id}/photos`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ photos }),
+      });
+      if (!res.ok) throw new Error("Failed to update photos");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["unit", id] });
+      toast.success("Photos updated");
+    },
+    onError: () => {
+      toast.error("Failed to update photos");
+    },
+  });
+
+  const handlePhotoUploadComplete = async (result: unknown) => {
+    const uploadResult = result as { successful?: Array<{ response?: { body?: string } }> };
+    const newPhotos = (uploadResult.successful || [])
+      .map((file) => {
+        try {
+          const body = file.response?.body;
+          if (body) {
+            const parsed = JSON.parse(body);
+            return parsed.objectPath;
+          }
+        } catch {
+          return null;
+        }
+        return null;
+      })
+      .filter((path): path is string => path !== null);
+
+    if (newPhotos.length > 0) {
+      const currentPhotos = unit?.photos || [];
+      updatePhotosMutation.mutate([...currentPhotos, ...newPhotos]);
+    }
+  };
+
+  const handleRemovePhoto = (photoToRemove: string) => {
+    const currentPhotos = unit?.photos || [];
+    updatePhotosMutation.mutate(currentPhotos.filter((p) => p !== photoToRemove));
+  };
+
   const breakLockMutation = useMutation({
     mutationFn: async (lockId: string) => {
       const res = await fetch(`/api/availability/soft-lock/${lockId}`, { method: "DELETE" });
@@ -446,9 +497,17 @@ export default function UnitDetail() {
 
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold mb-2" data-testid="text-unit-number">
-              Unit {unit.unitNumber}
-            </h1>
+            <div className="flex items-center gap-4 mb-2">
+              <h1 className="text-3xl font-bold" data-testid="text-unit-number">
+                Unit {unit.unitNumber}
+              </h1>
+              <a href={`/p/${unit.propertyId}/units/${unit.id}`} target="_blank" rel="noopener noreferrer">
+                <Button variant="outline" size="sm" data-testid="button-view-public">
+                  <ExternalLink className="h-4 w-4 mr-2" />
+                  View Public Page
+                </Button>
+              </a>
+            </div>
             <div className="flex items-center gap-3 mb-2">
               <Badge 
                 variant={unit.status === "Vacant" ? "default" : "secondary"}
@@ -654,6 +713,71 @@ export default function UnitDetail() {
               </Select>
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card className="mb-6">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <CardTitle className="flex items-center gap-2">
+              <Image className="h-5 w-5" />
+              Unit Photos
+            </CardTitle>
+            <ObjectUploader
+              maxNumberOfFiles={10}
+              maxFileSize={10485760}
+              onGetUploadParameters={async (file) => {
+                const res = await fetch("/api/uploads/request-url", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    name: file.name,
+                    size: file.size,
+                    contentType: file.type,
+                  }),
+                });
+                const { uploadURL } = await res.json();
+                return {
+                  method: "PUT" as const,
+                  url: uploadURL,
+                  headers: { "Content-Type": file.type || "application/octet-stream" },
+                };
+              }}
+              onComplete={handlePhotoUploadComplete}
+              buttonClassName="h-8"
+            >
+              <Plus className="h-4 w-4 mr-1" />
+              Add Photos
+            </ObjectUploader>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {unit.photos && unit.photos.length > 0 ? (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {unit.photos.map((photo, index) => (
+                <div key={index} className="relative group aspect-video bg-muted rounded-lg overflow-hidden">
+                  <img
+                    src={photo.startsWith("/objects/") ? photo : photo}
+                    alt={`Unit photo ${index + 1}`}
+                    className="w-full h-full object-cover"
+                  />
+                  <button
+                    onClick={() => handleRemovePhoto(photo)}
+                    className="absolute top-2 right-2 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                    data-testid={`button-remove-photo-${index}`}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-8 text-muted-foreground">
+              <Image className="h-12 w-12 mx-auto mb-2 opacity-30" />
+              <p>No photos uploaded yet</p>
+              <p className="text-sm">Add photos to showcase this unit on the public page</p>
+            </div>
+          )}
         </CardContent>
       </Card>
 
