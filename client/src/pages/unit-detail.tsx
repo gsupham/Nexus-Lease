@@ -4,7 +4,8 @@ import { Link, useParams } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Calendar, Clock, Lock, Unlock, Plus, Bed, Bath, Square, Home, Tag, User, Phone, Mail, MessageSquare, ExternalLink, Image, X } from "lucide-react";
+import { ArrowLeft, Calendar, Clock, Lock, Unlock, Plus, Bed, Bath, Square, Home, Tag, User, Phone, Mail, MessageSquare, ExternalLink, Image, X, FileText, Save } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import {
   Select,
@@ -246,6 +247,16 @@ export default function UnitDetail() {
 
   const selectedAppointment = appointments?.find(a => a.id === selectedSlotId) || null;
 
+  const [unitHeadline, setUnitHeadline] = useState(unit?.headline || "");
+  const [unitDescription, setUnitDescription] = useState(unit?.publicDescription || "");
+
+  useEffect(() => {
+    if (unit) {
+      setUnitHeadline(unit.headline || "");
+      setUnitDescription(unit.publicDescription || "");
+    }
+  }, [unit]);
+
   const updatePhotosMutation = useMutation({
     mutationFn: async (photos: string[]) => {
       const res = await fetch(`/api/units/${id}/photos`, {
@@ -264,6 +275,32 @@ export default function UnitDetail() {
       toast.error("Failed to update photos");
     },
   });
+
+  const updateDetailsMutation = useMutation({
+    mutationFn: async (details: { headline?: string | null; publicDescription?: string | null }) => {
+      const res = await fetch(`/api/units/${id}/details`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(details),
+      });
+      if (!res.ok) throw new Error("Failed to update details");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["unit", id] });
+      toast.success("Unit details updated");
+    },
+    onError: () => {
+      toast.error("Failed to update details");
+    },
+  });
+
+  const handleSaveUnitDetails = () => {
+    updateDetailsMutation.mutate({
+      headline: unitHeadline || null,
+      publicDescription: unitDescription || null,
+    });
+  };
 
   const handlePhotoUploadComplete = async (result: unknown) => {
     const uploadResult = result as { successful?: Array<{ meta?: { objectPath?: string } }> };
@@ -701,6 +738,51 @@ export default function UnitDetail() {
                 </SelectContent>
               </Select>
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="mb-6">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <CardTitle className="flex items-center gap-2">
+              <FileText className="h-5 w-5" />
+              Public Listing Content
+            </CardTitle>
+            <Button
+              size="sm"
+              onClick={handleSaveUnitDetails}
+              disabled={updateDetailsMutation.isPending}
+              data-testid="button-save-unit-details"
+            >
+              <Save className="h-4 w-4 mr-1" />
+              {updateDetailsMutation.isPending ? "Saving..." : "Save"}
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div>
+            <Label htmlFor="unit-headline">Headline</Label>
+            <Input
+              id="unit-headline"
+              placeholder="Eye-catching headline for this unit"
+              value={unitHeadline}
+              onChange={(e) => setUnitHeadline(e.target.value)}
+              data-testid="input-unit-headline"
+            />
+            <p className="text-xs text-muted-foreground mt-1">A short, attention-grabbing headline shown on the public listing</p>
+          </div>
+          <div>
+            <Label htmlFor="unit-description">Description</Label>
+            <Textarea
+              id="unit-description"
+              placeholder="Describe this unit, its features, views, and what makes it special..."
+              value={unitDescription}
+              onChange={(e) => setUnitDescription(e.target.value)}
+              rows={4}
+              data-testid="input-unit-description"
+            />
+            <p className="text-xs text-muted-foreground mt-1">Detailed description shown on the public unit page</p>
           </div>
         </CardContent>
       </Card>

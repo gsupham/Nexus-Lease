@@ -1,9 +1,13 @@
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Calendar, ChevronRight, Home, Users, MapPin, Clock, User, Phone, Image, X, Plus, ExternalLink } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { ArrowLeft, Calendar, ChevronRight, Home, Users, MapPin, Clock, User, Phone, Image, X, Plus, ExternalLink, FileText, Save } from "lucide-react";
 import { format } from "date-fns";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import { toast } from "sonner";
@@ -101,6 +105,16 @@ export default function PropertyDetail() {
     .sort((a, b) => new Date(a.startTimeUtc).getTime() - new Date(b.startTimeUtc).getTime())
     .slice(0, 10) || [];
 
+  const [headline, setHeadline] = useState(property?.headline || "");
+  const [publicDescription, setPublicDescription] = useState(property?.publicDescription || "");
+
+  useEffect(() => {
+    if (property) {
+      setHeadline(property.headline || "");
+      setPublicDescription(property.publicDescription || "");
+    }
+  }, [property]);
+
   const updatePhotosMutation = useMutation({
     mutationFn: async (photos: string[]) => {
       const res = await fetch(`/api/properties/${id}/photos`, {
@@ -119,6 +133,32 @@ export default function PropertyDetail() {
       toast.error("Failed to update photos");
     },
   });
+
+  const updateDetailsMutation = useMutation({
+    mutationFn: async (details: { headline?: string | null; publicDescription?: string | null }) => {
+      const res = await fetch(`/api/properties/${id}/details`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(details),
+      });
+      if (!res.ok) throw new Error("Failed to update details");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["property", id] });
+      toast.success("Property details updated");
+    },
+    onError: () => {
+      toast.error("Failed to update details");
+    },
+  });
+
+  const handleSaveDetails = () => {
+    updateDetailsMutation.mutate({
+      headline: headline || null,
+      publicDescription: publicDescription || null,
+    });
+  };
 
   const handlePhotoUploadComplete = async (result: unknown) => {
     const uploadResult = result as { successful?: Array<{ meta?: { objectPath?: string } }> };
@@ -197,6 +237,51 @@ export default function PropertyDetail() {
                   <p className="font-medium">{property.timezone.replace("America/", "").replace("_", " ")}</p>
                 </div>
               </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="mb-6">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <FileText className="h-5 w-5" />
+                Public Listing Content
+              </CardTitle>
+              <Button
+                size="sm"
+                onClick={handleSaveDetails}
+                disabled={updateDetailsMutation.isPending}
+                data-testid="button-save-details"
+              >
+                <Save className="h-4 w-4 mr-1" />
+                {updateDetailsMutation.isPending ? "Saving..." : "Save"}
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div>
+              <Label htmlFor="headline">Headline</Label>
+              <Input
+                id="headline"
+                placeholder="Eye-catching headline for this property"
+                value={headline}
+                onChange={(e) => setHeadline(e.target.value)}
+                data-testid="input-headline"
+              />
+              <p className="text-xs text-muted-foreground mt-1">A short, attention-grabbing headline shown on the public listing</p>
+            </div>
+            <div>
+              <Label htmlFor="description">Description</Label>
+              <Textarea
+                id="description"
+                placeholder="Describe the property, its features, neighborhood, and what makes it special..."
+                value={publicDescription}
+                onChange={(e) => setPublicDescription(e.target.value)}
+                rows={4}
+                data-testid="input-description"
+              />
+              <p className="text-xs text-muted-foreground mt-1">Detailed description shown on the public property page</p>
             </div>
           </CardContent>
         </Card>
