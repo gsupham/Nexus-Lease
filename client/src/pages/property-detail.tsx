@@ -121,21 +121,10 @@ export default function PropertyDetail() {
   });
 
   const handlePhotoUploadComplete = async (result: unknown) => {
-    const uploadResult = result as { successful?: Array<{ response?: { body?: string } }> };
+    const uploadResult = result as { successful?: Array<{ meta?: { objectPath?: string } }> };
     const newPhotos = (uploadResult.successful || [])
-      .map((file) => {
-        try {
-          const body = file.response?.body;
-          if (body) {
-            const parsed = JSON.parse(body);
-            return parsed.objectPath;
-          }
-        } catch {
-          return null;
-        }
-        return null;
-      })
-      .filter((path): path is string => path !== null);
+      .map((file) => file.meta?.objectPath)
+      .filter((path): path is string => !!path);
 
     if (newPhotos.length > 0) {
       const currentPhotos = property?.photos || [];
@@ -232,7 +221,8 @@ export default function PropertyDetail() {
                       contentType: file.type,
                     }),
                   });
-                  const { uploadURL } = await res.json();
+                  const { uploadURL, objectPath } = await res.json();
+                  file.meta = { ...file.meta, objectPath };
                   return {
                     method: "PUT" as const,
                     url: uploadURL,
