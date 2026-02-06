@@ -12,7 +12,7 @@ Preferred communication style: Simple, everyday language.
 - **AI-Driven Scheduling**: Prevents double-bookings by maintaining a real-time availability cache and managing "soft locks" for active negotiations.
 - **Lead Management**: Tracks lead conversations through a state machine (INQUIRY → OFFERING → SOFT_LOCKED → CONFIRMED_PENDING_PMS → CONFIRMED) from various sources (SMS, PHONE, APARTMENTS_COM, etc.).
 - **Public Property Portal**: Provides branded landing pages, property and unit details, and a self-service tour scheduling flow for prospects.
-- **AI Chat System**: An "AI-first" approach for prospect interaction on public pages using a chat widget and OpenAI function calling for tasks like searching properties, getting unit details, checking availability, and booking tours.
+- **AI Chat System**: An "AI-first" approach for prospect interaction on public pages using a chat widget and OpenAI function calling for tasks like searching properties, getting unit details, checking availability, booking tours, looking up existing bookings, and cancelling tours.
 - **Calendar System**: Three levels of calendar views (Tenant, Property, Unit) displaying availability and negotiations in a 14-day x 10-hour grid.
 - **Template System**: Supports tenant-level customizable public portal templates (modern, classic, minimal) with an admin picker.
 - **Permission Framework**: Role-based access control (ADMIN, MANAGER, AGENT) and state-based permissions, with all actions logged for audit.
@@ -39,6 +39,13 @@ Preferred communication style: Simple, everyday language.
 ### Third-Party Services
 - **Twilio**: For SMS inbound and outbound communication, with webhook signature validation for security.
 - **OpenAI**: Powers the AI coordinator and chatbot functionalities (GPT-4o).
+- **Resend**: Sends transactional emails (booking confirmations, cancellation notices) via Replit connector integration.
+
+### AI Tool Registry & Permissions
+- **AI Task Registry**: `server/services/aiTaskRegistry.ts` — single source of truth for all 6 AI tasks (SEARCH_PROPERTIES, GET_UNIT_DETAILS, CHECK_AVAILABILITY, BOOK_TOUR, LOOKUP_BOOKING, CANCEL_TOUR)
+- **Per-Tenant Permissions**: `ai_tool_permissions` table with admin toggles on `/admin` page
+- **Email Service**: `server/services/emailService.ts` — automatic booking confirmation and cancellation emails via Resend
+- **Extensibility**: Add new AI tool: (1) define in aiTaskRegistry, (2) add tool definition + execute case in chatToolsService, (3) update TOOL_TO_TASK_MAP → auto-appears in admin panel
 
 ### PMS Integrations
 - Designed for integration with various Property Management Systems (e.g., Yardi) via an adapter pattern (currently using a MockPMSProvider).

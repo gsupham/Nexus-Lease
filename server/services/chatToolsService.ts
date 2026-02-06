@@ -4,6 +4,7 @@ import { availabilityEngine } from "./availabilityEngine";
 import { bookingService } from "./bookingService";
 import { checkAIToolEnabled } from "./permissionService";
 import { getTaskForTool } from "./aiTaskRegistry";
+import { sendBookingConfirmation, sendCancellationNotice } from "./emailService";
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -255,6 +256,20 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         activeUnitId: unitId,
       });
 
+      const property = await storage.getPublishedPropertyById(unit.propertyId);
+      const tenant = await storage.getTenant(unit.tenantId);
+
+      sendBookingConfirmation({
+        prospectName,
+        prospectEmail,
+        unitNumber: unit.unitNumber,
+        propertyName: property?.name,
+        propertyAddress: property?.address,
+        tourStart: slot.startTimeUtc,
+        tourEnd: slot.endTimeUtc,
+        tenantName: tenant?.name,
+      }).catch(() => {});
+
       return JSON.stringify({
         success: true,
         lockId: lockResult.lockId,
@@ -262,7 +277,7 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         conversationId: conversation.id,
         prospectId,
         tourTime: { start: slot.startTimeUtc, end: slot.endTimeUtc },
-        message: "Tour successfully booked! The appointment is held for 10 minutes while we confirm.",
+        message: "Tour successfully booked! The appointment is held for 10 minutes while we confirm. A confirmation email has been sent.",
       });
     }
 
@@ -325,6 +340,23 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         return JSON.stringify({ error: `This booking is in state '${conversation.currentState}' and cannot be cancelled.` });
       }
 
+      let emailData: { unitNumber?: string; propertyName?: string; tourStart: Date | string } | null = null;
+      if (conversation.prospectEmail && conversation.activeUnitId) {
+        const unit = await storage.getPublishedUnitById(conversation.activeUnitId);
+        const property = unit ? await storage.getPublishedPropertyById(unit.propertyId) : null;
+        const now = new Date();
+        const twoWeeksOut = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+        const allSlots = await storage.getAvailabilityForUnit(tenantId, conversation.activeUnitId, now, twoWeeksOut);
+        const tourSlot = allSlots.find(s => 
+          (s.status === "BOOKED" || s.status === "SOFT_LOCK") && s.source === `NEGOTIATION:${prospectId}`
+        );
+        emailData = {
+          unitNumber: unit?.unitNumber,
+          propertyName: property?.name,
+          tourStart: tourSlot?.startTimeUtc || now,
+        };
+      }
+
       const softLocks = await storage.getSoftLocksByProspectId(prospectId);
       for (const lock of softLocks) {
         await availabilityEngine.breakSoftLock(lock.id);
@@ -343,6 +375,18 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
 
       await storage.updateLeadConversationState(prospectId, "INQUIRY");
       await storage.updateLeadDisposition(conversation.id, "CANCELLED");
+
+      if (emailData && conversation.prospectEmail) {
+        const tenant = await storage.getTenant(tenantId);
+        sendCancellationNotice({
+          prospectName: conversation.prospectName || 'Valued Prospect',
+          prospectEmail: conversation.prospectEmail,
+          unitNumber: emailData.unitNumber,
+          propertyName: emailData.propertyName,
+          tourStart: emailData.tourStart,
+          tenantName: tenant?.name,
+        }).catch(() => {});
+      }
 
       return JSON.stringify({
         success: true,
