@@ -51,11 +51,22 @@ export async function seedMockData() {
   const propertyIds: string[] = [];
 
   for (let i = 0; i < 5; i++) {
+    const cities = [
+      { city: "Boston", state: "MA" },
+      { city: "Austin", state: "TX" },
+      { city: "Denver", state: "CO" },
+      { city: "Seattle", state: "WA" },
+      { city: "Phoenix", state: "AZ" },
+    ];
+    const loc = cities[i];
     const property: InsertProperty = {
       tenantId: DEFAULT_TENANT_ID,
       name: PROPERTY_NAMES[i],
-      address: `${randomInt(100, 9999)} ${randomChoice(["Oak", "Pine", "Maple", "Elm", "Cedar"])} Street, ${randomChoice(["Boston", "Austin", "Denver", "Seattle", "Phoenix"])}, ${randomChoice(["MA", "TX", "CO", "WA", "AZ"])} ${randomInt(10000, 99999)}`,
+      address: `${randomInt(100, 9999)} ${randomChoice(["Oak", "Pine", "Maple", "Elm", "Cedar"])} Street, ${loc.city}, ${loc.state} ${randomInt(10000, 99999)}`,
       timezone: TIMEZONES[i],
+      isPublished: "true",
+      headline: `Modern living in the heart of ${loc.city}`,
+      publicDescription: `${PROPERTY_NAMES[i]} offers contemporary apartment living with premium amenities. Located in a vibrant neighborhood with easy access to dining, shopping, and entertainment. Our community features modern finishes, spacious floor plans, and a welcoming atmosphere.`,
     };
 
     const createdProperty = await storage.createProperty(property);
@@ -106,10 +117,17 @@ export async function seedMockData() {
         .filter(() => Math.random() > 0.6)
         .slice(0, randomInt(2, 5));
       
+      const unitNumber = `${randomChoice(["A", "B", "C", "D"])}${j.toString().padStart(2, "0")}`;
+      const unitHeadlines: Record<number, string[]> = {
+        0: ["Cozy studio perfect for city living", "Efficient studio with modern finishes"],
+        1: ["Bright 1-bedroom with great natural light", "Spacious 1-bedroom with updated kitchen"],
+        2: ["Family-friendly 2-bedroom with open layout", "Generous 2-bedroom with in-unit laundry"],
+        3: ["Expansive 3-bedroom with plenty of storage", "Premium 3-bedroom corner unit"],
+      };
       const unit: InsertUnit = {
         tenantId: DEFAULT_TENANT_ID,
         propertyId: createdProperty.id,
-        unitNumber: `${randomChoice(["A", "B", "C", "D"])}${j.toString().padStart(2, "0")}`,
+        unitNumber,
         status: randomChoice(UNIT_STATUSES),
         currentRent: randomInt(1200, 3500),
         bedrooms,
@@ -117,6 +135,8 @@ export async function seedMockData() {
         sqft: bedrooms === 0 ? randomInt(400, 600) : randomInt(600 + bedrooms * 200, 800 + bedrooms * 300),
         floorPlan: floorPlanMap[bedrooms],
         amenities: selectedAmenities,
+        isPublished: "true",
+        headline: randomChoice(unitHeadlines[bedrooms]),
       };
 
       const createdUnit = await storage.createUnit(unit);

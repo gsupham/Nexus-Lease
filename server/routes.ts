@@ -154,6 +154,40 @@ export async function registerRoutes(
     sendSuccess(res, unit);
   }));
 
+  app.patch("/api/properties/:id/publish", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const { isPublished } = req.body;
+    if (isPublished !== "true" && isPublished !== "false") {
+      return sendError(res, "isPublished must be 'true' or 'false'", 400);
+    }
+    const property = await storage.togglePropertyPublished(tenantId, req.params.id, isPublished);
+    if (!property) {
+      return sendNotFound(res, "Property");
+    }
+
+    if (isPublished === "true") {
+      const units = await storage.getUnits(tenantId, req.params.id);
+      for (const unit of units) {
+        await storage.toggleUnitPublished(tenantId, unit.id, "true");
+      }
+    }
+
+    sendSuccess(res, property);
+  }));
+
+  app.patch("/api/units/:id/publish", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const { isPublished } = req.body;
+    if (isPublished !== "true" && isPublished !== "false") {
+      return sendError(res, "isPublished must be 'true' or 'false'", 400);
+    }
+    const unit = await storage.toggleUnitPublished(tenantId, req.params.id, isPublished);
+    if (!unit) {
+      return sendNotFound(res, "Unit");
+    }
+    sendSuccess(res, unit);
+  }));
+
   app.get("/api/agents", requireTenant, asyncHandler(async (req, res) => {
     const tenantId = getTenantId(req);
     const propertyId = req.query.propertyId as string | undefined;

@@ -29,6 +29,7 @@ export interface IStorage {
   getProperty(tenantId: string, id: string): Promise<Property | undefined>;
   updatePropertyPhotos(tenantId: string, id: string, photos: string[]): Promise<Property | undefined>;
   updatePropertyDetails(tenantId: string, id: string, details: { headline?: string | null; publicDescription?: string | null }): Promise<Property | undefined>;
+  togglePropertyPublished(tenantId: string, id: string, isPublished: string): Promise<Property | undefined>;
   
   createUnit(unit: InsertUnit): Promise<Unit>;
   getUnits(tenantId: string, propertyId?: string): Promise<Unit[]>;
@@ -37,6 +38,7 @@ export interface IStorage {
   updateUnitAgent(id: string, agentId: string | null): Promise<Unit | undefined>;
   updateUnitPhotos(tenantId: string, id: string, photos: string[]): Promise<Unit | undefined>;
   updateUnitDetails(tenantId: string, id: string, details: { headline?: string | null; publicDescription?: string | null }): Promise<Unit | undefined>;
+  toggleUnitPublished(tenantId: string, id: string, isPublished: string): Promise<Unit | undefined>;
   
   createAgent(agent: InsertAgent): Promise<Agent>;
   getAgent(tenantId: string, id: string): Promise<Agent | undefined>;
@@ -138,6 +140,11 @@ export class DbStorage implements IStorage {
     return result;
   }
 
+  async togglePropertyPublished(tenantId: string, id: string, isPublished: string): Promise<Property | undefined> {
+    const [result] = await db.update(properties).set({ isPublished }).where(and(eq(properties.tenantId, tenantId), eq(properties.id, id))).returning();
+    return result;
+  }
+
   async createUnit(unit: InsertUnit): Promise<Unit> {
     const [result] = await db.insert(units).values(unit).returning();
     return result;
@@ -172,6 +179,11 @@ export class DbStorage implements IStorage {
 
   async updateUnitDetails(tenantId: string, id: string, details: { headline?: string | null; publicDescription?: string | null }): Promise<Unit | undefined> {
     const [result] = await db.update(units).set(details).where(and(eq(units.tenantId, tenantId), eq(units.id, id))).returning();
+    return result;
+  }
+
+  async toggleUnitPublished(tenantId: string, id: string, isPublished: string): Promise<Unit | undefined> {
+    const [result] = await db.update(units).set({ isPublished }).where(and(eq(units.tenantId, tenantId), eq(units.id, id))).returning();
     return result;
   }
 

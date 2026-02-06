@@ -61,6 +61,7 @@ client/          # React frontend
   src/
     components/  # UI components (shadcn/ui)
     pages/       # Route components (dashboard, leads, calendar, properties, agents, unit-detail)
+      public/    # Public-facing pages (property-list, property-page, unit-page with tour scheduling)
     hooks/       # Custom React hooks
     lib/         # Utilities and query client
 server/          # Express backend (standard flat structure)
@@ -85,6 +86,20 @@ Dashboard → Leads → Calendar → Properties → Agents (collapsible sidebar)
 - All three share the same 14-day x 10-hour grid layout with slot click interactions for booking/appointment details.
 - All three calendar endpoints return identical response structure: `{ availability, negotiations }` where negotiations include both `id` (soft lock ID) and `slotId` (availability cache ID).
 - Route ordering: `/api/calendar/tenant` > `/api/calendar/property/:propertyId` > `/api/calendar/:unitId`
+
+### Public Property Portal
+- **Route prefix**: `/p` for public pages, `/api/public` for public API
+- **Property List** (`/p`): Branded landing page with search bar, city filter buttons, property cards with vacancy counts
+- **Property Detail** (`/p/:id`): Property info, photo gallery, available unit listings with rent/specs, contact info sidebar
+- **Unit Detail** (`/p/:propertyId/units/:unitId`): Full unit details, amenities, floor plan, and "Schedule a Tour" dialog
+- **Tour Scheduling Flow**: Prospect selects time slot → enters contact info → creates soft lock (10-min TTL) + lead conversation in SOFT_LOCKED state
+- **Public API Endpoints**:
+  - `GET /api/public/properties` - Published properties with vacancy counts
+  - `GET /api/public/properties/:id` - Property detail with published units
+  - `GET /api/public/units/:id` - Unit detail with property info
+  - `GET /api/public/units/:id/availability` - Available time slots (14-day window)
+  - `POST /api/public/units/:id/book-tour` - Self-service tour booking (creates soft lock)
+- **Publishing**: Properties and units have `isPublished` flag; toggled via admin PATCH endpoints
 
 ## External Dependencies
 

@@ -3,7 +3,7 @@ import { Link, useParams } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Building2, MapPin, Home, Bed, Bath, Square, DollarSign, ChevronRight, ArrowLeft } from "lucide-react";
+import { Building2, MapPin, Home, Bed, Bath, Square, ChevronRight, ArrowLeft, Phone, Mail } from "lucide-react";
 
 interface PublicUnit {
   id: string;
@@ -78,14 +78,13 @@ export default function PublicPropertyPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
-      <header className="bg-white border-b">
-        <div className="container mx-auto px-4 py-4">
+      <header className="bg-white border-b shadow-sm">
+        <div className="container mx-auto px-4 py-4 flex items-center gap-2 text-sm text-muted-foreground">
           <Link href="/p">
-            <Button variant="ghost" size="sm" data-testid="button-back-properties">
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              All Properties
-            </Button>
+            <span className="hover:text-primary cursor-pointer" data-testid="link-breadcrumb-properties">All Properties</span>
           </Link>
+          <span>/</span>
+          <span className="text-foreground font-medium">{property.name}</span>
         </div>
       </header>
 
@@ -95,17 +94,17 @@ export default function PublicPropertyPage() {
             {property.photos.length > 0 ? (
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {property.photos.map((photo, i) => (
-                  <div 
-                    key={i} 
+                  <div
+                    key={i}
                     className={`rounded-lg overflow-hidden cursor-pointer hover:opacity-90 transition-opacity ${
-                      i === 0 ? 'md:col-span-2 md:row-span-2 aspect-video md:aspect-auto' : 'aspect-video'
+                      i === 0 ? "md:col-span-2 md:row-span-2 aspect-video md:aspect-auto" : "aspect-video"
                     }`}
-                    onClick={() => window.open(photo, '_blank')}
+                    onClick={() => window.open(photo, "_blank")}
                   >
-                    <img 
-                      src={photo} 
-                      alt={`${property.name} - ${i + 1}`} 
-                      className="w-full h-full object-cover" 
+                    <img
+                      src={photo}
+                      alt={`${property.name} - ${i + 1}`}
+                      className="w-full h-full object-cover"
                       data-testid={`img-property-photo-${i}`}
                     />
                   </div>
@@ -125,19 +124,26 @@ export default function PublicPropertyPage() {
                 <MapPin className="h-5 w-5 mr-2" />
                 <span>{property.address}</span>
               </div>
-              
+
               {property.headline && (
                 <p className="text-xl text-muted-foreground mb-4">{property.headline}</p>
               )}
-              
+
               {property.publicDescription && (
                 <div className="prose prose-slate max-w-none mb-8">
                   <p>{property.publicDescription}</p>
                 </div>
               )}
 
-              <h2 className="text-2xl font-semibold mb-4">Available Units</h2>
-              
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-2xl font-semibold">Available Units</h2>
+                {vacantUnits.length > 0 && (
+                  <Badge variant="secondary" className="text-sm">
+                    {vacantUnits.length} {vacantUnits.length === 1 ? "unit" : "units"} available
+                  </Badge>
+                )}
+              </div>
+
               {vacantUnits.length > 0 ? (
                 <div className="grid gap-4">
                   {vacantUnits.map(unit => (
@@ -145,15 +151,15 @@ export default function PublicPropertyPage() {
                       <Card className="cursor-pointer hover:shadow-md transition-shadow group" data-testid={`card-unit-${unit.id}`}>
                         <CardContent className="p-0">
                           <div className="flex">
-                            <div className="w-32 h-32 bg-gradient-to-br from-primary/10 to-primary/5 flex items-center justify-center flex-shrink-0">
+                            <div className="w-32 h-32 bg-gradient-to-br from-primary/10 to-primary/5 flex items-center justify-center flex-shrink-0 rounded-l-lg overflow-hidden">
                               {unit.photos.length > 0 ? (
                                 <img src={unit.photos[0]} alt={unit.unitNumber} className="w-full h-full object-cover" />
                               ) : (
                                 <Home className="h-8 w-8 text-primary/40" />
                               )}
                             </div>
-                            <div className="flex-1 p-4 flex items-center justify-between">
-                              <div>
+                            <div className="flex-1 p-4 flex items-center justify-between min-w-0">
+                              <div className="min-w-0">
                                 <h3 className="font-semibold group-hover:text-primary transition-colors">
                                   Unit {unit.unitNumber}
                                 </h3>
@@ -171,10 +177,10 @@ export default function PublicPropertyPage() {
                                   )}
                                 </div>
                                 {unit.headline && (
-                                  <p className="text-sm text-muted-foreground mt-2">{unit.headline}</p>
+                                  <p className="text-sm text-muted-foreground mt-2 truncate">{unit.headline}</p>
                                 )}
                               </div>
-                              <div className="text-right">
+                              <div className="text-right flex-shrink-0 ml-4">
                                 {unit.currentRent && (
                                   <div className="text-lg font-semibold text-primary">
                                     ${unit.currentRent.toLocaleString()}/mo
@@ -195,7 +201,7 @@ export default function PublicPropertyPage() {
               ) : (
                 <Card className="p-8 text-center">
                   <Home className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
-                  <p className="text-muted-foreground">No units currently available</p>
+                  <p className="text-muted-foreground">No units currently available at this property</p>
                 </Card>
               )}
             </div>
@@ -210,10 +216,28 @@ export default function PublicPropertyPage() {
                       <dd className="font-medium">{property.address}</dd>
                     </div>
                     <div>
-                      <dt className="text-muted-foreground">Available Units</dt>
-                      <dd className="font-medium">{vacantUnits.length} units</dd>
+                      <dt className="text-muted-foreground">Total Units</dt>
+                      <dd className="font-medium">{property.units.length}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Available</dt>
+                      <dd className="font-medium text-green-700">{vacantUnits.length} units</dd>
                     </div>
                   </dl>
+
+                  <hr className="my-4" />
+
+                  <h3 className="font-semibold mb-3">Contact Us</h3>
+                  <div className="space-y-2 text-sm">
+                    <div className="flex items-center gap-2 text-muted-foreground">
+                      <Phone className="h-4 w-4" />
+                      <span>(555) 123-4567</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-muted-foreground">
+                      <Mail className="h-4 w-4" />
+                      <span>leasing@nexusproperties.com</span>
+                    </div>
+                  </div>
                 </CardContent>
               </Card>
             </div>

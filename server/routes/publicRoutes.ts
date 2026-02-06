@@ -1,8 +1,9 @@
 import { Router, Request, Response } from "express";
 import { storage } from "../storage";
-import { sendSuccess, sendNotFound, asyncHandler } from "../lib/apiHelpers";
+import { sendSuccess, sendNotFound, sendError, sendValidationError, asyncHandler, formatZodErrors } from "../lib/apiHelpers";
 import { z } from "zod";
 import { DEFAULT_TENANT_ID } from "../services/mockDataService";
+import { availabilityEngine } from "../services/availabilityEngine";
 
 const router = Router();
 
@@ -10,13 +11,19 @@ router.get("/properties", asyncHandler(async (req: Request, res: Response) => {
   const tenantId = (req.query.tenantId as string) || DEFAULT_TENANT_ID;
   const properties = await storage.getPublishedProperties(tenantId);
   
-  const publicProperties = properties.map(p => ({
-    id: p.id,
-    name: p.name,
-    address: p.address,
-    headline: p.headline,
-    publicDescription: p.publicDescription,
-    photos: p.photos || [],
+  const publicProperties = await Promise.all(properties.map(async p => {
+    const units = await storage.getPublishedUnitsForProperty(p.id);
+    const vacantCount = units.filter(u => u.status === "Vacant").length;
+    return {
+      id: p.id,
+      name: p.name,
+      address: p.address,
+      headline: p.headline,
+      publicDescription: p.publicDescription,
+      photos: p.photos || [],
+      vacantCount,
+      totalUnits: units.length,
+    };
   }));
   
   sendSuccess(res, publicProperties);
@@ -115,6 +122,73 @@ router.get("/units/:id/availability", asyncHandler(async (req: Request, res: Res
   }));
   
   sendSuccess(res, publicSlots);
+}));
+
+const bookTourSchema = z.object({
+  slotId: z.string().min(1, "Please select a time slot"),
+  prospectName: z.string().min(1, "Name is required"),
+  prospectPhone: z.string().min(1, "Phone number is required"),
+  prospectEmail: z.string().email("Valid email is required"),
+});
+
+router.post("/units/:id/book-tour", asyncHandler(async (req: Request, res: Response) => {
+  const unitId = req.params.id as string;
+  const unit = await storage.getPublishedUnitById(unitId);
+  if (!unit) {
+    return sendNotFound(res, "Unit");
+  }
+
+  const parsed = bookTourSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return sendValidationError(res, formatZodErrors(parsed.error));
+  }
+
+  const { slotId, prospectName, prospectPhone, prospectEmail } = parsed.data;
+
+  const slot = await storage.getAvailabilityEntryById(slotId);
+  if (!slot) {
+    return sendError(res, "Selected time slot is no longer available", 400);
+  }
+
+  if (slot.unitId !== unitId) {
+    return sendError(res, "Invalid time slot for this unit", 400);
+  }
+
+  if (slot.status !== "AVAILABLE") {
+    return sendError(res, "This time slot has already been reserved", 409);
+  }
+
+  const prospectId = `prospect_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+  const lockResult = await availabilityEngine.requestSoftLock(
+    unit.tenantId,
+    prospectId,
+    unitId,
+    new Date(slot.startTimeUtc),
+    new Date(slot.endTimeUtc),
+  );
+
+  if (!lockResult.success) {
+    return sendError(res, lockResult.reason || "Unable to reserve this time slot", 409);
+  }
+
+  await storage.createOrUpdateLeadConversation({
+    tenantId: unit.tenantId,
+    prospectId,
+    prospectName,
+    prospectPhone,
+    prospectEmail,
+    source: "WALK_IN",
+    currentState: "SOFT_LOCKED",
+    activeUnitId: unitId,
+  });
+
+  sendSuccess(res, {
+    success: true,
+    lockId: lockResult.lockId,
+    expiresAt: lockResult.expiresAt,
+    message: `Tour scheduled! Your appointment is held for 10 minutes while we confirm.`,
+  }, 201);
 }));
 
 export default router;
