@@ -9,7 +9,7 @@ const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
 export const unitStatusEnum = pgEnum("unit_status", ["Vacant", "Occupied", "Notice"]);
 export const availabilityStatusEnum = pgEnum("availability_status", ["AVAILABLE", "SOFT_LOCK", "BOOKED", "PMS_BLOCKED"]);
 export const conversationStateEnum = pgEnum("conversation_state", ["INQUIRY", "QUALIFYING", "OFFERING", "SOFT_LOCKED", "CONFIRMING", "SYNCED", "CANCELLED", "EXPIRED"]);
-export const leadSourceEnum = pgEnum("lead_source", ["SMS", "PHONE", "APARTMENTS_COM", "FACEBOOK", "ZILLOW", "WALK_IN", "OTHER"]);
+export const leadSourceEnum = pgEnum("lead_source", ["SMS", "PHONE", "APARTMENTS_COM", "FACEBOOK", "ZILLOW", "WALK_IN", "WEBSITE_CHAT", "OTHER"]);
 export const messageDirectionEnum = pgEnum("message_direction", ["INBOUND", "OUTBOUND"]);
 export const pmsSyncStatusEnum = pgEnum("pms_sync_status", ["NOT_APPLICABLE", "PENDING", "SYNCED", "FAILED"]);
 export const agentRoleEnum = pgEnum("agent_role", ["ADMIN", "MANAGER", "AGENT"]);
@@ -201,6 +201,22 @@ export const actionLogs = pgTable("action_logs", {
   createdAt: timestamptz("created_at").notNull().defaultNow(),
 });
 
+export const chatSessions = pgTable("chat_sessions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  conversationId: varchar("conversation_id").references(() => leadConversations.id, { onDelete: "set null" }),
+  prospectId: text("prospect_id"),
+  messageHistory: jsonb("message_history").$type<Array<{ role: string; content: string }>>().notNull().default([]),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
+  updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+});
+
+export const insertChatSessionSchema = createInsertSchema(chatSessions).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 export const insertActionLogSchema = createInsertSchema(actionLogs).omit({
   id: true,
   createdAt: true,
@@ -248,3 +264,6 @@ export type LeadConversation = typeof leadConversations.$inferSelect;
 
 export type InsertMessage = z.infer<typeof insertMessageSchema>;
 export type Message = typeof messages.$inferSelect;
+
+export type InsertChatSession = z.infer<typeof insertChatSessionSchema>;
+export type ChatSession = typeof chatSessions.$inferSelect;

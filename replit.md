@@ -115,6 +115,21 @@ Dashboard → Leads → Calendar → Properties → Agents (collapsible sidebar)
 - **Admin API**: `GET /api/tenant/template`, `PATCH /api/tenant/template` (requires auth)
 - **Adding new templates**: Create 3 components (PropertyList, PropertyPage, UnitPage), add to template-registry.ts, update PATCH endpoint enum
 
+### AI Chat System (Agentic AI)
+- **Design**: "AI-first" approach — AI chatbot is the primary prospect interaction method on public pages
+- **Chat Widget**: `client/src/pages/public/chat-widget.tsx` — floating chat button on all public pages, rendered via `public-wrapper.tsx`
+- **Chat Tools Service**: `server/services/chatToolsService.ts` — OpenAI function calling with 4 tools:
+  - `searchProperties`: Search published units by city, bedrooms, max rent
+  - `getUnitDetails`: Get full unit info (amenities, photos, pricing)
+  - `checkAvailability`: Check available tour time slots (14-day window)
+  - `bookTour`: Book a tour with soft lock (10-min TTL), creates lead with WEBSITE_CHAT source
+- **Chat Sessions**: `chat_sessions` table tracks conversation history, links to lead conversations on booking
+- **API Endpoints**:
+  - `POST /api/public/chat/start` — Creates session, returns greeting
+  - `POST /api/public/chat/message` — Sends message, returns AI reply with tool execution
+- **AI Model**: GPT-4o via OpenAI function calling (tools + tool_choice: auto)
+- **Lead Integration**: Bookings create leads with source `WEBSITE_CHAT`, state `SOFT_LOCKED`, flowing through same state machine
+
 ## External Dependencies
 
 ### Database

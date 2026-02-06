@@ -8,7 +8,8 @@ import {
   type Message, type InsertMessage,
   type ActionLog, type InsertActionLog,
   type Tenant,
-  properties, units, agents, availabilityCache, softLocks, leadConversations, messages, actionLogs, tenants
+  type ChatSession, type InsertChatSession,
+  properties, units, agents, availabilityCache, softLocks, leadConversations, messages, actionLogs, tenants, chatSessions
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
@@ -91,6 +92,12 @@ export interface IStorage {
   getPublishedUnitsForProperty(propertyId: string): Promise<Unit[]>;
   getPublishedUnitById(unitId: string): Promise<Unit | undefined>;
   getPublicAvailabilityForUnit(unitId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]>;
+
+  searchPublishedUnits(tenantId: string, filters: { city?: string; minBedrooms?: number; maxRent?: number; propertyId?: string }): Promise<Array<Unit & { propertyName: string; propertyAddress: string }>>;
+
+  createChatSession(session: InsertChatSession): Promise<ChatSession>;
+  getChatSession(id: string): Promise<ChatSession | undefined>;
+  updateChatSession(id: string, updates: { messageHistory?: Array<{ role: string; content: string }>; conversationId?: string; prospectId?: string }): Promise<ChatSession | undefined>;
   
   getAppointments(tenantId: string, filters?: { 
     propertyId?: string; 
@@ -682,6 +689,41 @@ export class DbStorage implements IStorage {
         lte(availabilityCache.endTimeUtc, endTime)
       )
     );
+  }
+
+  async searchPublishedUnits(tenantId: string, filters: { city?: string; minBedrooms?: number; maxRent?: number; propertyId?: string }): Promise<Array<Unit & { propertyName: string; propertyAddress: string }>> {
+    const allProperties = await this.getPublishedProperties(tenantId);
+    const results: Array<Unit & { propertyName: string; propertyAddress: string }> = [];
+
+    for (const property of allProperties) {
+      if (filters.city && !property.address.toLowerCase().includes(filters.city.toLowerCase())) continue;
+      if (filters.propertyId && property.id !== filters.propertyId) continue;
+
+      const publishedUnits = await this.getPublishedUnitsForProperty(property.id);
+      for (const unit of publishedUnits) {
+        if (unit.status !== "Vacant") continue;
+        if (filters.minBedrooms && unit.bedrooms < filters.minBedrooms) continue;
+        if (filters.maxRent && unit.currentRent && unit.currentRent > filters.maxRent) continue;
+        results.push({ ...unit, propertyName: property.name, propertyAddress: property.address });
+      }
+    }
+
+    return results;
+  }
+
+  async createChatSession(session: InsertChatSession): Promise<ChatSession> {
+    const [result] = await db.insert(chatSessions).values(session).returning();
+    return result;
+  }
+
+  async getChatSession(id: string): Promise<ChatSession | undefined> {
+    const [result] = await db.select().from(chatSessions).where(eq(chatSessions.id, id));
+    return result;
+  }
+
+  async updateChatSession(id: string, updates: { messageHistory?: Array<{ role: string; content: string }>; conversationId?: string; prospectId?: string }): Promise<ChatSession | undefined> {
+    const [result] = await db.update(chatSessions).set({ ...updates, updatedAt: new Date() }).where(eq(chatSessions.id, id)).returning();
+    return result;
   }
 }
 

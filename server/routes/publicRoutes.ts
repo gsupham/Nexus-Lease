@@ -4,6 +4,7 @@ import { sendSuccess, sendNotFound, sendError, sendValidationError, asyncHandler
 import { z } from "zod";
 import { DEFAULT_TENANT_ID } from "../services/mockDataService";
 import { availabilityEngine } from "../services/availabilityEngine";
+import { startChatSession, processChatMessage } from "../services/chatToolsService";
 
 const router = Router();
 
@@ -201,6 +202,28 @@ router.post("/units/:id/book-tour", asyncHandler(async (req: Request, res: Respo
     expiresAt: lockResult.expiresAt,
     message: `Tour scheduled! Your appointment is held for 10 minutes while we confirm.`,
   }, 201);
+}));
+
+router.post("/chat/start", asyncHandler(async (req: Request, res: Response) => {
+  const tenantId = (req.body.tenantId as string) || DEFAULT_TENANT_ID;
+  const result = await startChatSession(tenantId);
+  sendSuccess(res, result, 201);
+}));
+
+const chatMessageSchema = z.object({
+  sessionId: z.string().min(1, "Session ID is required"),
+  message: z.string().min(1, "Message is required").max(2000, "Message too long"),
+});
+
+router.post("/chat/message", asyncHandler(async (req: Request, res: Response) => {
+  const parsed = chatMessageSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return sendValidationError(res, formatZodErrors(parsed.error) as any);
+  }
+
+  const { sessionId, message } = parsed.data;
+  const result = await processChatMessage(sessionId, message);
+  sendSuccess(res, result);
 }));
 
 export default router;

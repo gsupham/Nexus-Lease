@@ -1,6 +1,7 @@
 import { Suspense, createContext, useContext } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getTemplateSet } from "./template-registry";
+import { ChatWidget } from "./chat-widget";
 
 interface SiteConfig {
   template: string;
@@ -40,6 +41,7 @@ function WithSiteConfig({ children }: { children: (config: SiteConfig) => React.
   return (
     <SiteConfigContext.Provider value={resolved}>
       {children(resolved)}
+      <ChatWidget />
     </SiteConfigContext.Provider>
   );
 }

@@ -1,0 +1,343 @@
+import OpenAI from "openai";
+import { storage } from "../storage";
+import { availabilityEngine } from "./availabilityEngine";
+
+const openai = new OpenAI({
+  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+});
+
+const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
+  {
+    type: "function",
+    function: {
+      name: "searchProperties",
+      description: "Search for available rental properties and units. Use when the prospect asks about available apartments, units, or properties. Can filter by city/location, number of bedrooms, and maximum rent.",
+      parameters: {
+        type: "object",
+        properties: {
+          city: { type: "string", description: "City or location to search in" },
+          minBedrooms: { type: "number", description: "Minimum number of bedrooms" },
+          maxRent: { type: "number", description: "Maximum monthly rent in dollars" },
+        },
+        required: [],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "getUnitDetails",
+      description: "Get detailed information about a specific unit including amenities, square footage, photos, and description. Use when the prospect wants to know more about a particular unit.",
+      parameters: {
+        type: "object",
+        properties: {
+          unitId: { type: "string", description: "The ID of the unit to get details for" },
+        },
+        required: ["unitId"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "checkAvailability",
+      description: "Check available tour time slots for a specific unit. Returns available dates and times for scheduling a tour visit.",
+      parameters: {
+        type: "object",
+        properties: {
+          unitId: { type: "string", description: "The ID of the unit to check availability for" },
+        },
+        required: ["unitId"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "bookTour",
+      description: "Book a tour for a specific time slot. Creates a soft lock (10-minute hold) on the slot. Requires the prospect's name, phone, and email. Only call this when the prospect has explicitly confirmed they want to book.",
+      parameters: {
+        type: "object",
+        properties: {
+          slotId: { type: "string", description: "The availability slot ID to book" },
+          unitId: { type: "string", description: "The unit ID for the tour" },
+          prospectName: { type: "string", description: "Full name of the prospect" },
+          prospectPhone: { type: "string", description: "Phone number of the prospect" },
+          prospectEmail: { type: "string", description: "Email address of the prospect" },
+        },
+        required: ["slotId", "unitId", "prospectName", "prospectPhone", "prospectEmail"],
+      },
+    },
+  },
+];
+
+const SYSTEM_PROMPT = `You are a friendly and knowledgeable AI leasing assistant for a multi-family property management company. You help prospective tenants find apartments and schedule tour visits through a website chat interface.
+
+Your capabilities:
+1. Search for available units by location, bedrooms, and budget
+2. Provide detailed unit information (amenities, photos, pricing, square footage)
+3. Check tour availability for specific units
+4. Book tours for prospects
+
+Guidelines:
+- Be warm, conversational, and helpful — like a great leasing agent
+- Ask clarifying questions to understand what the prospect is looking for
+- When showing search results, present them in a clear, readable format with key details
+- When showing availability, format dates and times clearly
+- Before booking a tour, always confirm the details with the prospect
+- Collect the prospect's name, phone, and email before booking
+- If no results match, suggest broadening their search criteria
+- Keep responses concise but informative
+- Never fabricate information — only share data from tool results
+- If you can't help with something, offer to connect them with a human agent
+
+When presenting units, highlight key selling points like rent, bedrooms, bathrooms, square footage, and notable amenities.
+When presenting available tour times, group them by date for easy reading.`;
+
+async function executeToolCall(name: string, args: Record<string, unknown>, tenantId: string): Promise<string> {
+
+  switch (name) {
+    case "searchProperties": {
+      const units = await storage.searchPublishedUnits(tenantId, {
+        city: args.city as string | undefined,
+        minBedrooms: args.minBedrooms as number | undefined,
+        maxRent: args.maxRent as number | undefined,
+      });
+
+      if (units.length === 0) {
+        return JSON.stringify({ results: [], message: "No units found matching those criteria." });
+      }
+
+      return JSON.stringify({
+        results: units.map(u => ({
+          unitId: u.id,
+          unitNumber: u.unitNumber,
+          propertyName: u.propertyName,
+          address: u.propertyAddress,
+          bedrooms: u.bedrooms,
+          bathrooms: u.bathrooms,
+          sqft: u.sqft,
+          rent: u.currentRent,
+          amenities: u.amenities || [],
+          headline: u.headline,
+        })),
+      });
+    }
+
+    case "getUnitDetails": {
+      const unit = await storage.getPublishedUnitById(args.unitId as string);
+      if (!unit) return JSON.stringify({ error: "Unit not found" });
+
+      const property = await storage.getPublishedPropertyById(unit.propertyId);
+
+      return JSON.stringify({
+        unitId: unit.id,
+        unitNumber: unit.unitNumber,
+        bedrooms: unit.bedrooms,
+        bathrooms: unit.bathrooms,
+        sqft: unit.sqft,
+        rent: unit.currentRent,
+        amenities: unit.amenities || [],
+        headline: unit.headline,
+        description: unit.publicDescription,
+        floorPlan: unit.floorPlan,
+        photos: unit.photos || [],
+        virtualTourUrl: unit.virtualTourUrl,
+        property: property ? {
+          name: property.name,
+          address: property.address,
+        } : null,
+      });
+    }
+
+    case "checkAvailability": {
+      const unit = await storage.getPublishedUnitById(args.unitId as string);
+      if (!unit) return JSON.stringify({ error: "Unit not found" });
+
+      const startTime = new Date();
+      const endTime = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+      const slots = await storage.getPublicAvailabilityForUnit(unit.id, startTime, endTime);
+
+      if (slots.length === 0) {
+        return JSON.stringify({ unitId: unit.id, slots: [], message: "No available tour slots for this unit in the next 14 days." });
+      }
+
+      return JSON.stringify({
+        unitId: unit.id,
+        unitNumber: unit.unitNumber,
+        slots: slots.map(s => ({
+          slotId: s.id,
+          startTime: s.startTimeUtc,
+          endTime: s.endTimeUtc,
+        })),
+      });
+    }
+
+    case "bookTour": {
+      const { slotId, unitId, prospectName, prospectPhone, prospectEmail } = args as {
+        slotId: string; unitId: string; prospectName: string; prospectPhone: string; prospectEmail: string;
+      };
+
+      const unit = await storage.getPublishedUnitById(unitId);
+      if (!unit) return JSON.stringify({ error: "Unit not found" });
+
+      const slot = await storage.getAvailabilityEntryById(slotId);
+      if (!slot) return JSON.stringify({ error: "Time slot is no longer available" });
+      if (slot.unitId !== unitId) return JSON.stringify({ error: "Invalid time slot for this unit" });
+      if (slot.status !== "AVAILABLE") return JSON.stringify({ error: "This time slot has already been reserved" });
+
+      const prospectId = `prospect_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+      const lockResult = await availabilityEngine.requestSoftLock(
+        unit.tenantId,
+        prospectId,
+        unitId,
+        new Date(slot.startTimeUtc),
+        new Date(slot.endTimeUtc),
+      );
+
+      if (!lockResult.success) {
+        return JSON.stringify({ error: lockResult.reason || "Unable to reserve this time slot" });
+      }
+
+      const conversation = await storage.createOrUpdateLeadConversation({
+        tenantId: unit.tenantId,
+        prospectId,
+        prospectName,
+        prospectPhone,
+        prospectEmail,
+        source: "WEBSITE_CHAT",
+        currentState: "SOFT_LOCKED",
+        activeUnitId: unitId,
+      });
+
+      return JSON.stringify({
+        success: true,
+        lockId: lockResult.lockId,
+        expiresAt: lockResult.expiresAt,
+        conversationId: conversation.id,
+        prospectId,
+        tourTime: { start: slot.startTimeUtc, end: slot.endTimeUtc },
+        message: "Tour successfully booked! The appointment is held for 10 minutes while we confirm.",
+      });
+    }
+
+    default:
+      return JSON.stringify({ error: `Unknown tool: ${name}` });
+  }
+}
+
+export interface ChatResult {
+  reply: string;
+  conversationId?: string;
+  prospectId?: string;
+}
+
+export async function processChatMessage(
+  sessionId: string,
+  userMessage: string,
+): Promise<ChatResult> {
+  const session = await storage.getChatSession(sessionId);
+  if (!session) {
+    throw new Error("Chat session not found");
+  }
+
+  const history = (session.messageHistory || []) as Array<{ role: string; content: string }>;
+  history.push({ role: "user", content: userMessage });
+
+  const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
+    { role: "system", content: SYSTEM_PROMPT },
+    ...history.map(m => ({ role: m.role as "user" | "assistant", content: m.content })),
+  ];
+
+  let result: ChatResult = { reply: "" };
+
+  try {
+    let response = await openai.chat.completions.create({
+      model: "gpt-4o",
+      messages,
+      tools: TOOLS,
+      tool_choice: "auto",
+      max_tokens: 1024,
+      temperature: 0.7,
+    });
+
+    let assistantMessage = response.choices[0]?.message;
+    let iterations = 0;
+    const MAX_ITERATIONS = 5;
+
+    while (assistantMessage?.tool_calls && assistantMessage.tool_calls.length > 0 && iterations < MAX_ITERATIONS) {
+      iterations++;
+      const toolMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [];
+
+      toolMessages.push({
+        role: "assistant",
+        content: assistantMessage.content,
+        tool_calls: assistantMessage.tool_calls,
+      });
+
+      for (const toolCall of assistantMessage.tool_calls) {
+        const tc = toolCall as { id: string; type: string; function: { name: string; arguments: string } };
+        const toolArgs = JSON.parse(tc.function.arguments);
+        const toolResult = await executeToolCall(tc.function.name, toolArgs, session.tenantId);
+
+        if (tc.function.name === "bookTour") {
+          const parsed = JSON.parse(toolResult);
+          if (parsed.success) {
+            result.conversationId = parsed.conversationId;
+            result.prospectId = parsed.prospectId;
+          }
+        }
+
+        toolMessages.push({
+          role: "tool",
+          tool_call_id: toolCall.id,
+          content: toolResult,
+        });
+      }
+
+      messages.push(...toolMessages);
+
+      response = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages,
+        tools: TOOLS,
+        tool_choice: "auto",
+        max_tokens: 1024,
+        temperature: 0.7,
+      });
+
+      assistantMessage = response.choices[0]?.message;
+    }
+
+    result.reply = assistantMessage?.content || "I'm sorry, I had trouble processing your request. Could you try again?";
+  } catch (error) {
+    console.error("Chat AI error:", error);
+    result.reply = "I'm sorry, I'm having trouble right now. Please try again in a moment, or contact our leasing office directly for assistance.";
+  }
+
+  history.push({ role: "assistant", content: result.reply });
+
+  await storage.updateChatSession(sessionId, {
+    messageHistory: history,
+    ...(result.conversationId ? { conversationId: result.conversationId } : {}),
+    ...(result.prospectId ? { prospectId: result.prospectId } : {}),
+  });
+
+  return result;
+}
+
+export async function startChatSession(tenantId: string): Promise<{ sessionId: string; greeting: string }> {
+  const tenant = await storage.getTenant(tenantId);
+  const tenantName = tenant?.name || "our community";
+
+  const greeting = `Hi there! Welcome to ${tenantName}. I'm your AI leasing assistant and I can help you find the perfect apartment and schedule a tour. What are you looking for?`;
+
+  const session = await storage.createChatSession({
+    tenantId,
+    messageHistory: [{ role: "assistant", content: greeting }],
+  });
+
+  return { sessionId: session.id, greeting };
+}
