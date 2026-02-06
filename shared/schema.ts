@@ -17,12 +17,42 @@ export const actorTypeEnum = pgEnum("actor_type", ["AI", "HUMAN"]);
 export const dispositionEnum = pgEnum("disposition", ["NO_AVAILABILITY", "DECLINED", "NO_RESPONSE", "BOOKED"]);
 export const userRoleEnum = pgEnum("user_role", ["OWNER", "ADMIN", "MANAGER", "AGENT"]);
 
+export interface TenantSettings {
+  fromEmail?: string;
+  replyToEmail?: string;
+  websiteUrl?: string;
+  timezone?: string;
+  businessHoursStart?: string;
+  businessHoursEnd?: string;
+  softLockDurationMinutes?: number;
+  tourReminderHours?: number;
+  tourLeadTimeHours?: number;
+  leasingOfficePhone?: string;
+  leasingOfficeEmail?: string;
+  aiGreetingMessage?: string;
+}
+
+export const DEFAULT_TENANT_SETTINGS: TenantSettings = {
+  fromEmail: "",
+  replyToEmail: "",
+  websiteUrl: "",
+  timezone: "America/New_York",
+  businessHoursStart: "09:00",
+  businessHoursEnd: "18:00",
+  softLockDurationMinutes: 10,
+  tourReminderHours: 24,
+  tourLeadTimeHours: 2,
+  leasingOfficePhone: "",
+  leasingOfficeEmail: "",
+  aiGreetingMessage: "",
+};
+
 export const tenants = pgTable("tenants", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
   publicTemplate: text("public_template").notNull().default("modern"),
-  settings: jsonb("settings").$type<Record<string, unknown>>(),
+  settings: jsonb("settings").$type<TenantSettings>(),
   createdAt: timestamptz("created_at").notNull().defaultNow(),
   updatedAt: timestamptz("updated_at").notNull().defaultNow(),
 });

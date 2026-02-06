@@ -38,9 +38,9 @@ async function getResendClient() {
   };
 }
 
-function formatDateTime(date: Date | string): string {
+function formatDateTime(date: Date | string, timezone?: string): string {
   const d = new Date(date);
-  return d.toLocaleString('en-US', {
+  const options: Intl.DateTimeFormatOptions = {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
@@ -48,7 +48,11 @@ function formatDateTime(date: Date | string): string {
     hour: 'numeric',
     minute: '2-digit',
     timeZoneName: 'short',
-  });
+  };
+  if (timezone) {
+    options.timeZone = timezone;
+  }
+  return d.toLocaleString('en-US', options);
 }
 
 export interface BookingConfirmationData {
@@ -60,6 +64,9 @@ export interface BookingConfirmationData {
   tourStart: Date | string;
   tourEnd: Date | string;
   tenantName?: string;
+  tenantFromEmail?: string;
+  tenantReplyToEmail?: string;
+  tenantTimezone?: string;
 }
 
 export async function sendBookingConfirmation(data: BookingConfirmationData): Promise<boolean> {
@@ -76,7 +83,7 @@ export async function sendBookingConfirmation(data: BookingConfirmationData): Pr
           <p style="margin: 4px 0;"><strong>Property:</strong> ${data.propertyName || 'N/A'}</p>
           ${data.propertyAddress ? `<p style="margin: 4px 0;"><strong>Address:</strong> ${data.propertyAddress}</p>` : ''}
           <p style="margin: 4px 0;"><strong>Unit:</strong> ${data.unitNumber || 'N/A'}</p>
-          <p style="margin: 4px 0;"><strong>Date & Time:</strong> ${formatDateTime(data.tourStart)}</p>
+          <p style="margin: 4px 0;"><strong>Date & Time:</strong> ${formatDateTime(data.tourStart, data.tenantTimezone)}</p>
         </div>
         <p>Please arrive a few minutes early. If you need to cancel or reschedule, you can chat with us anytime on our website.</p>
         <p>We look forward to meeting you!</p>
@@ -84,12 +91,18 @@ export async function sendBookingConfirmation(data: BookingConfirmationData): Pr
       </div>
     `;
 
-    await client.emails.send({
-      from: fromEmail || 'noreply@resend.dev',
+    const senderEmail = data.tenantFromEmail || fromEmail || 'noreply@resend.dev';
+    const sendOptions: Record<string, unknown> = {
+      from: senderEmail,
       to: data.prospectEmail,
       subject,
       html,
-    });
+    };
+    if (data.tenantReplyToEmail) {
+      sendOptions.reply_to = data.tenantReplyToEmail;
+    }
+
+    await client.emails.send(sendOptions as any);
 
     console.log(`[EmailService] Booking confirmation sent to ${data.prospectEmail}`);
     return true;
@@ -106,6 +119,9 @@ export interface CancellationNoticeData {
   propertyName?: string;
   tourStart: Date | string;
   tenantName?: string;
+  tenantFromEmail?: string;
+  tenantReplyToEmail?: string;
+  tenantTimezone?: string;
 }
 
 export async function sendCancellationNotice(data: CancellationNoticeData): Promise<boolean> {
@@ -121,19 +137,25 @@ export async function sendCancellationNotice(data: CancellationNoticeData): Prom
         <div style="background: #f3f4f6; border-radius: 8px; padding: 16px; margin: 16px 0;">
           <p style="margin: 4px 0;"><strong>Property:</strong> ${data.propertyName || 'N/A'}</p>
           <p style="margin: 4px 0;"><strong>Unit:</strong> ${data.unitNumber || 'N/A'}</p>
-          <p style="margin: 4px 0;"><strong>Original Date:</strong> ${formatDateTime(data.tourStart)}</p>
+          <p style="margin: 4px 0;"><strong>Original Date:</strong> ${formatDateTime(data.tourStart, data.tenantTimezone)}</p>
         </div>
         <p>If you'd like to schedule a new tour, just visit our website and chat with us anytime.</p>
         <p style="color: #6b7280; font-size: 14px;">— ${data.tenantName || 'The Leasing Team'}</p>
       </div>
     `;
 
-    await client.emails.send({
-      from: fromEmail || 'noreply@resend.dev',
+    const senderEmail = data.tenantFromEmail || fromEmail || 'noreply@resend.dev';
+    const sendOptions: Record<string, unknown> = {
+      from: senderEmail,
       to: data.prospectEmail,
       subject,
       html,
-    });
+    };
+    if (data.tenantReplyToEmail) {
+      sendOptions.reply_to = data.tenantReplyToEmail;
+    }
+
+    await client.emails.send(sendOptions as any);
 
     console.log(`[EmailService] Cancellation notice sent to ${data.prospectEmail}`);
     return true;

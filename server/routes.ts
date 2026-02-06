@@ -616,6 +616,48 @@ export async function registerRoutes(
     sendSuccess(res, tools);
   }));
 
+  app.get("/api/admin/settings", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const tenant = await storage.getTenant(tenantId);
+    const settings = await storage.getTenantSettings(tenantId);
+    sendSuccess(res, { tenantName: tenant?.name || "", ...settings });
+  }));
+
+  app.patch("/api/admin/settings", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+
+    const settingsSchema = z.object({
+      tenantName: z.string().min(1).optional(),
+      fromEmail: z.string().optional(),
+      replyToEmail: z.string().optional(),
+      websiteUrl: z.string().optional(),
+      timezone: z.string().optional(),
+      businessHoursStart: z.string().optional(),
+      businessHoursEnd: z.string().optional(),
+      softLockDurationMinutes: z.number().min(1).max(60).optional(),
+      tourReminderHours: z.number().min(0).max(72).optional(),
+      tourLeadTimeHours: z.number().min(0).max(48).optional(),
+      leasingOfficePhone: z.string().optional(),
+      leasingOfficeEmail: z.string().optional(),
+      aiGreetingMessage: z.string().optional(),
+    });
+
+    const parsed = settingsSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendValidationError(res, formatZodErrors(parsed.error) as any);
+    }
+
+    const { tenantName, ...settingsUpdate } = parsed.data;
+
+    if (tenantName) {
+      await storage.updateTenantName(tenantId, tenantName);
+    }
+
+    const updated = await storage.updateTenantSettings(tenantId, settingsUpdate);
+    const tenant = await storage.getTenant(tenantId);
+    sendSuccess(res, { tenantName: tenant?.name || "", ...updated });
+  }));
+
   app.patch("/api/admin/ai-tools/:taskName", requireTenant, asyncHandler(async (req, res) => {
     const tenantId = getTenantId(req);
     const { taskName } = req.params;

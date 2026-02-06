@@ -25,7 +25,7 @@ Preferred communication style: Simple, everyday language.
 
 ### Key Design Patterns
 - **Adapter Pattern**: For PMS interactions, allowing flexible integration with various systems (e.g., Yardi).
-- **Soft Lock System**: 10-minute TTL locks on time slots to prevent double-booking during negotiations.
+- **Soft Lock System**: Configurable TTL locks (1-60 minutes, default 10) on time slots to prevent double-booking during negotiations.
 - **Write-Back Queue**: Queues confirmed bookings for asynchronous synchronization with the PMS.
 - **State Machine**: Ensures strict progression of lead conversations and AI actions.
 - **Modular Project Structure**: Separates client, server, and shared components, including dedicated services for business logic and middleware.
@@ -46,6 +46,13 @@ Preferred communication style: Simple, everyday language.
 - **Per-Tenant Permissions**: `ai_tool_permissions` table with admin toggles on `/admin` page
 - **Email Service**: `server/services/emailService.ts` — automatic booking confirmation and cancellation emails via Resend
 - **Extensibility**: Add new AI tool: (1) define in aiTaskRegistry, (2) add tool definition + execute case in chatToolsService, (3) update TOOL_TO_TASK_MAP → auto-appears in admin panel
+
+### Tenant Settings System
+- **Configuration**: `TenantSettings` interface in `shared/schema.ts` with `DEFAULT_TENANT_SETTINGS` for fallback values
+- **Storage**: Settings stored in `tenants.settings` JSONB column; `getTenantSettings()` merges defaults with stored values
+- **Admin UI**: "General" tab on `/admin` page (first position) with grouped settings cards: Organization, Email Configuration, Scheduling & Tours, Leasing Office Contact, AI Chat Greeting
+- **Dynamic Behavior**: Soft lock duration, AI greeting, system prompt, and email from/reply-to/timezone all read from tenant settings at runtime
+- **API**: `GET /api/admin/settings` returns merged defaults + tenant name; `PATCH /api/admin/settings` accepts tenantName + settings fields and updates both
 
 ### PMS Integrations
 - Designed for integration with various Property Management Systems (e.g., Yardi) via an adapter pattern (currently using a MockPMSProvider).

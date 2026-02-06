@@ -4,8 +4,8 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useState } from "react";
-import { Activity, Database, CheckCircle, AlertTriangle, XCircle, Clock, TrendingUp, Users, Lock, Calendar, Palette, ExternalLink, Bot, Search, Info, CalendarCheck, BookOpen, Settings, Globe } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Activity, Database, CheckCircle, AlertTriangle, XCircle, Clock, TrendingUp, Users, Lock, Calendar, Palette, ExternalLink, Bot, Search, Info, CalendarCheck, BookOpen, Settings, Globe, Save, Building2, Mail, Phone } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
 
@@ -83,6 +83,32 @@ const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   management: <BookOpen className="h-4 w-4" />,
 };
 
+interface TenantSettingsData {
+  tenantName: string;
+  fromEmail: string;
+  replyToEmail: string;
+  websiteUrl: string;
+  timezone: string;
+  businessHoursStart: string;
+  businessHoursEnd: string;
+  softLockDurationMinutes: number;
+  tourReminderHours: number;
+  tourLeadTimeHours: number;
+  leasingOfficePhone: string;
+  leasingOfficeEmail: string;
+  aiGreetingMessage: string;
+}
+
+const TIMEZONE_OPTIONS = [
+  "America/New_York",
+  "America/Chicago",
+  "America/Denver",
+  "America/Los_Angeles",
+  "America/Phoenix",
+  "America/Anchorage",
+  "Pacific/Honolulu",
+];
+
 interface QueueStatus {
   size: number;
   items: {
@@ -126,7 +152,53 @@ const TEMPLATE_OPTIONS = [
 
 export default function AdminPage() {
   const [actionFilter, setActionFilter] = useState<string>("all");
+  const [settingsForm, setSettingsForm] = useState<TenantSettingsData | null>(null);
+  const [settingsDirty, setSettingsDirty] = useState(false);
   const queryClient = useQueryClient();
+
+  const { data: settingsData } = useQuery<TenantSettingsData>({
+    queryKey: ["admin-settings"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/settings");
+      if (!res.ok) throw new Error("Failed to fetch settings");
+      const data = await res.json();
+      return data.data || data;
+    },
+  });
+
+  useEffect(() => {
+    if (settingsData && !settingsForm) {
+      setSettingsForm(settingsData);
+    }
+  }, [settingsData, settingsForm]);
+
+  const updateField = (field: keyof TenantSettingsData, value: string | number) => {
+    if (!settingsForm) return;
+    setSettingsForm({ ...settingsForm, [field]: value });
+    setSettingsDirty(true);
+  };
+
+  const settingsMutation = useMutation({
+    mutationFn: async (settings: TenantSettingsData) => {
+      const res = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(settings),
+      });
+      if (!res.ok) throw new Error("Failed to update settings");
+      return res.json();
+    },
+    onSuccess: (data) => {
+      const updated = data.data || data;
+      setSettingsForm(updated);
+      setSettingsDirty(false);
+      queryClient.invalidateQueries({ queryKey: ["admin-settings"] });
+      toast.success("Settings saved");
+    },
+    onError: () => {
+      toast.error("Failed to save settings");
+    },
+  });
 
   const { data: templateData } = useQuery<{ template: string }>({
     queryKey: ["tenant-template"],
@@ -316,8 +388,12 @@ export default function AdminPage() {
         </Card>
       </div>
 
-      <Tabs defaultValue="admin" className="w-full">
+      <Tabs defaultValue="general" className="w-full">
         <TabsList className="mb-4">
+          <TabsTrigger value="general" className="flex items-center gap-2" data-testid="tab-general">
+            <Building2 className="h-4 w-4" />
+            General
+          </TabsTrigger>
           <TabsTrigger value="admin" className="flex items-center gap-2" data-testid="tab-admin">
             <Settings className="h-4 w-4" />
             Admin
@@ -331,6 +407,257 @@ export default function AdminPage() {
             Public Website
           </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="general" className="space-y-6">
+          {settingsForm ? (
+            <>
+              <Card data-testid="card-settings-identity">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Building2 className="h-5 w-5" />
+                    Organization
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div>
+                      <label className="text-sm font-medium text-muted-foreground" htmlFor="tenantName">Company Name</label>
+                      <input
+                        id="tenantName"
+                        type="text"
+                        value={settingsForm.tenantName}
+                        onChange={e => updateField("tenantName", e.target.value)}
+                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        data-testid="input-tenant-name"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-muted-foreground" htmlFor="websiteUrl">Website URL</label>
+                      <input
+                        id="websiteUrl"
+                        type="url"
+                        value={settingsForm.websiteUrl}
+                        onChange={e => updateField("websiteUrl", e.target.value)}
+                        placeholder="https://yourproperty.com"
+                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        data-testid="input-website-url"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-muted-foreground" htmlFor="timezone">Timezone</label>
+                      <select
+                        id="timezone"
+                        value={settingsForm.timezone}
+                        onChange={e => updateField("timezone", e.target.value)}
+                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        data-testid="select-timezone"
+                      >
+                        {TIMEZONE_OPTIONS.map(tz => (
+                          <option key={tz} value={tz}>{tz.replace("_", " ").replace("America/", "")}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card data-testid="card-settings-email">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Mail className="h-5 w-5" />
+                    Email Configuration
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div>
+                      <label className="text-sm font-medium text-muted-foreground" htmlFor="fromEmail">From Email Address</label>
+                      <input
+                        id="fromEmail"
+                        type="email"
+                        value={settingsForm.fromEmail}
+                        onChange={e => updateField("fromEmail", e.target.value)}
+                        placeholder="leasing@yourcompany.com"
+                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        data-testid="input-from-email"
+                      />
+                      <p className="text-xs text-muted-foreground mt-1">Used as the sender address for booking confirmations and notifications</p>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-muted-foreground" htmlFor="replyToEmail">Reply-To Email</label>
+                      <input
+                        id="replyToEmail"
+                        type="email"
+                        value={settingsForm.replyToEmail}
+                        onChange={e => updateField("replyToEmail", e.target.value)}
+                        placeholder="leasing@yourcompany.com"
+                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        data-testid="input-reply-to-email"
+                      />
+                      <p className="text-xs text-muted-foreground mt-1">Where prospect replies are directed</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card data-testid="card-settings-scheduling">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Calendar className="h-5 w-5" />
+                    Scheduling & Tours
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    <div>
+                      <label className="text-sm font-medium text-muted-foreground" htmlFor="businessHoursStart">Business Hours Start</label>
+                      <input
+                        id="businessHoursStart"
+                        type="time"
+                        value={settingsForm.businessHoursStart}
+                        onChange={e => updateField("businessHoursStart", e.target.value)}
+                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        data-testid="input-business-hours-start"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-muted-foreground" htmlFor="businessHoursEnd">Business Hours End</label>
+                      <input
+                        id="businessHoursEnd"
+                        type="time"
+                        value={settingsForm.businessHoursEnd}
+                        onChange={e => updateField("businessHoursEnd", e.target.value)}
+                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        data-testid="input-business-hours-end"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-muted-foreground" htmlFor="softLockDurationMinutes">Soft Lock Duration (minutes)</label>
+                      <input
+                        id="softLockDurationMinutes"
+                        type="number"
+                        min={1}
+                        max={60}
+                        value={settingsForm.softLockDurationMinutes}
+                        onChange={e => updateField("softLockDurationMinutes", parseInt(e.target.value) || 10)}
+                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        data-testid="input-soft-lock-duration"
+                      />
+                      <p className="text-xs text-muted-foreground mt-1">How long a time slot is held during booking</p>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-muted-foreground" htmlFor="tourReminderHours">Tour Reminder (hours before)</label>
+                      <input
+                        id="tourReminderHours"
+                        type="number"
+                        min={0}
+                        max={72}
+                        value={settingsForm.tourReminderHours}
+                        onChange={e => updateField("tourReminderHours", parseInt(e.target.value) || 24)}
+                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        data-testid="input-tour-reminder-hours"
+                      />
+                      <p className="text-xs text-muted-foreground mt-1">When to send tour reminders (0 = disabled)</p>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-muted-foreground" htmlFor="tourLeadTimeHours">Booking Lead Time (hours)</label>
+                      <input
+                        id="tourLeadTimeHours"
+                        type="number"
+                        min={0}
+                        max={48}
+                        value={settingsForm.tourLeadTimeHours}
+                        onChange={e => updateField("tourLeadTimeHours", parseInt(e.target.value) || 2)}
+                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        data-testid="input-tour-lead-time"
+                      />
+                      <p className="text-xs text-muted-foreground mt-1">Minimum notice required before booking</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card data-testid="card-settings-contact">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Phone className="h-5 w-5" />
+                    Leasing Office Contact
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs text-muted-foreground mb-4">Displayed to prospects when the AI can't assist and needs to refer them to your team</p>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div>
+                      <label className="text-sm font-medium text-muted-foreground" htmlFor="leasingOfficePhone">Phone Number</label>
+                      <input
+                        id="leasingOfficePhone"
+                        type="tel"
+                        value={settingsForm.leasingOfficePhone}
+                        onChange={e => updateField("leasingOfficePhone", e.target.value)}
+                        placeholder="(555) 123-4567"
+                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        data-testid="input-leasing-phone"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium text-muted-foreground" htmlFor="leasingOfficeEmail">Email Address</label>
+                      <input
+                        id="leasingOfficeEmail"
+                        type="email"
+                        value={settingsForm.leasingOfficeEmail}
+                        onChange={e => updateField("leasingOfficeEmail", e.target.value)}
+                        placeholder="leasing@yourcompany.com"
+                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        data-testid="input-leasing-email"
+                      />
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card data-testid="card-settings-ai-greeting">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Bot className="h-5 w-5" />
+                    AI Chat Greeting
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div>
+                    <label className="text-sm font-medium text-muted-foreground" htmlFor="aiGreetingMessage">Custom Greeting Message</label>
+                    <textarea
+                      id="aiGreetingMessage"
+                      value={settingsForm.aiGreetingMessage}
+                      onChange={e => updateField("aiGreetingMessage", e.target.value)}
+                      placeholder="Leave empty to use the default greeting"
+                      rows={3}
+                      className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm resize-none"
+                      data-testid="input-ai-greeting"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">The first message prospects see when opening the chat. Leave blank for the default greeting.</p>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <div className="flex justify-end">
+                <Button
+                  onClick={() => settingsForm && settingsMutation.mutate(settingsForm)}
+                  disabled={!settingsDirty || settingsMutation.isPending}
+                  data-testid="button-save-settings"
+                >
+                  <Save className="h-4 w-4 mr-2" />
+                  {settingsMutation.isPending ? "Saving..." : "Save Settings"}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <Card>
+              <CardContent className="py-8 text-center text-muted-foreground">
+                Loading settings...
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
 
         <TabsContent value="admin" className="space-y-6">
           <div className="grid gap-6 md:grid-cols-2">

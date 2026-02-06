@@ -10,6 +10,8 @@ import {
   type Tenant,
   type ChatSession, type InsertChatSession,
   type AIToolPermission, type InsertAIToolPermission,
+  type TenantSettings,
+  DEFAULT_TENANT_SETTINGS,
   properties, units, agents, availabilityCache, softLocks, leadConversations, messages, actionLogs, tenants, chatSessions, aiToolPermissions
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -29,6 +31,9 @@ export const db = drizzle(pool);
 export interface IStorage {
   getTenant(tenantId: string): Promise<Tenant | undefined>;
   updateTenantTemplate(tenantId: string, template: string): Promise<Tenant | undefined>;
+  getTenantSettings(tenantId: string): Promise<TenantSettings>;
+  updateTenantSettings(tenantId: string, settings: Partial<TenantSettings>): Promise<TenantSettings>;
+  updateTenantName(tenantId: string, name: string): Promise<Tenant | undefined>;
 
   createProperty(property: InsertProperty): Promise<Property>;
   getProperties(tenantId: string): Promise<Property[]>;
@@ -141,6 +146,24 @@ export class DbStorage implements IStorage {
 
   async updateTenantTemplate(tenantId: string, template: string): Promise<Tenant | undefined> {
     const [result] = await db.update(tenants).set({ publicTemplate: template, updatedAt: new Date() }).where(eq(tenants.id, tenantId)).returning();
+    return result;
+  }
+
+  async getTenantSettings(tenantId: string): Promise<TenantSettings> {
+    const tenant = await this.getTenant(tenantId);
+    if (!tenant) return { ...DEFAULT_TENANT_SETTINGS };
+    return { ...DEFAULT_TENANT_SETTINGS, ...(tenant.settings as TenantSettings || {}) };
+  }
+
+  async updateTenantSettings(tenantId: string, newSettings: Partial<TenantSettings>): Promise<TenantSettings> {
+    const current = await this.getTenantSettings(tenantId);
+    const merged = { ...current, ...newSettings };
+    await db.update(tenants).set({ settings: merged as Record<string, unknown>, updatedAt: new Date() }).where(eq(tenants.id, tenantId));
+    return merged;
+  }
+
+  async updateTenantName(tenantId: string, name: string): Promise<Tenant | undefined> {
+    const [result] = await db.update(tenants).set({ name, updatedAt: new Date() }).where(eq(tenants.id, tenantId)).returning();
     return result;
   }
 

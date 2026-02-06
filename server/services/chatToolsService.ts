@@ -105,7 +105,15 @@ const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
   },
 ];
 
-const SYSTEM_PROMPT = `You are a friendly and knowledgeable AI leasing assistant for a multi-family property management company. You help prospective tenants find apartments and schedule tour visits through a website chat interface.
+function buildSystemPrompt(tenantSettings: { leasingOfficePhone?: string; leasingOfficeEmail?: string } = {}): string {
+  const contactInfo = [];
+  if (tenantSettings.leasingOfficePhone) contactInfo.push(`phone: ${tenantSettings.leasingOfficePhone}`);
+  if (tenantSettings.leasingOfficeEmail) contactInfo.push(`email: ${tenantSettings.leasingOfficeEmail}`);
+  const contactLine = contactInfo.length > 0
+    ? `If you can't help with something, offer to connect them with the leasing office (${contactInfo.join(', ')})`
+    : `If you can't help with something, offer to connect them with a human agent`;
+
+  return `You are a friendly and knowledgeable AI leasing assistant for a multi-family property management company. You help prospective tenants find apartments and schedule tour visits through a website chat interface.
 
 Your capabilities:
 1. Search for available units by location, bedrooms, and budget
@@ -127,10 +135,11 @@ Guidelines:
 - If no results match, suggest broadening their search criteria
 - Keep responses concise but informative
 - Never fabricate information — only share data from tool results
-- If you can't help with something, offer to connect them with a human agent
+- ${contactLine}
 
 When presenting units, highlight key selling points like rent, bedrooms, bathrooms, square footage, and notable amenities.
 When presenting available tour times, group them by date for easy reading.`;
+}
 
 async function executeToolCall(name: string, args: Record<string, unknown>, tenantId: string): Promise<string> {
   const task = getTaskForTool(name);
@@ -258,6 +267,7 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
 
       const property = await storage.getPublishedPropertyById(unit.propertyId);
       const tenant = await storage.getTenant(unit.tenantId);
+      const tenantSettings = await storage.getTenantSettings(unit.tenantId);
 
       sendBookingConfirmation({
         prospectName,
@@ -268,6 +278,9 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         tourStart: slot.startTimeUtc,
         tourEnd: slot.endTimeUtc,
         tenantName: tenant?.name,
+        tenantFromEmail: tenantSettings.fromEmail || undefined,
+        tenantReplyToEmail: tenantSettings.replyToEmail || undefined,
+        tenantTimezone: tenantSettings.timezone || undefined,
       }).catch(() => {});
 
       return JSON.stringify({
@@ -378,6 +391,7 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
 
       if (emailData && conversation.prospectEmail) {
         const tenant = await storage.getTenant(tenantId);
+        const cancelSettings = await storage.getTenantSettings(tenantId);
         sendCancellationNotice({
           prospectName: conversation.prospectName || 'Valued Prospect',
           prospectEmail: conversation.prospectEmail,
@@ -385,6 +399,9 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
           propertyName: emailData.propertyName,
           tourStart: emailData.tourStart,
           tenantName: tenant?.name,
+          tenantFromEmail: cancelSettings.fromEmail || undefined,
+          tenantReplyToEmail: cancelSettings.replyToEmail || undefined,
+          tenantTimezone: cancelSettings.timezone || undefined,
         }).catch(() => {});
       }
 
@@ -418,8 +435,11 @@ export async function processChatMessage(
   const history = (session.messageHistory || []) as Array<{ role: string; content: string }>;
   history.push({ role: "user", content: userMessage });
 
+  const tenantSettings = await storage.getTenantSettings(session.tenantId);
+  const systemPrompt = buildSystemPrompt(tenantSettings);
+
   const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
-    { role: "system", content: SYSTEM_PROMPT },
+    { role: "system", content: systemPrompt },
     ...history.map(m => ({ role: m.role as "user" | "assistant", content: m.content })),
   ];
 
@@ -503,8 +523,11 @@ export async function processChatMessage(
 export async function startChatSession(tenantId: string): Promise<{ sessionId: string; greeting: string }> {
   const tenant = await storage.getTenant(tenantId);
   const tenantName = tenant?.name || "our community";
+  const tenantSettings = await storage.getTenantSettings(tenantId);
 
-  const greeting = `Hi there! Welcome to ${tenantName}. I'm your AI leasing assistant and I can help you find the perfect apartment and schedule a tour. What are you looking for?`;
+  const greeting = tenantSettings.aiGreetingMessage
+    ? tenantSettings.aiGreetingMessage
+    : `Hi there! Welcome to ${tenantName}. I'm your AI leasing assistant and I can help you find the perfect apartment and schedule a tour. What are you looking for?`;
 
   const session = await storage.createChatSession({
     tenantId,

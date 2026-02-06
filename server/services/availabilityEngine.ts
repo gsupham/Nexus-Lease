@@ -1,7 +1,7 @@
 import { storage } from "../storage";
 import type { InsertAvailabilityCache, InsertSoftLock } from "@shared/schema";
 
-const SOFT_LOCK_TTL_MINUTES = 10;
+const DEFAULT_SOFT_LOCK_TTL_MINUTES = 10;
 
 export interface AvailabilityCheckResult {
   available: boolean;
@@ -64,7 +64,9 @@ export class AvailabilityEngine {
       };
     }
 
-    const expiresAt = new Date(Date.now() + SOFT_LOCK_TTL_MINUTES * 60 * 1000);
+    const settings = await storage.getTenantSettings(tenantId);
+    const ttlMinutes = settings.softLockDurationMinutes || DEFAULT_SOFT_LOCK_TTL_MINUTES;
+    const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
 
     const cacheEntry: InsertAvailabilityCache = {
       tenantId,
