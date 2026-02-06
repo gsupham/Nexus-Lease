@@ -3,8 +3,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useState } from "react";
-import { Activity, Database, CheckCircle, AlertTriangle, XCircle, Clock, TrendingUp, Users, Lock, Calendar, Palette, ExternalLink, Bot, Search, Info, CalendarCheck, BookOpen } from "lucide-react";
+import { Activity, Database, CheckCircle, AlertTriangle, XCircle, Clock, TrendingUp, Users, Lock, Calendar, Palette, ExternalLink, Bot, Search, Info, CalendarCheck, BookOpen, Settings, Globe } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
 
@@ -247,91 +248,6 @@ export default function AdminPage() {
         )}
       </div>
 
-      <Card data-testid="card-template-picker">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Public Site Template</CardTitle>
-          <Palette className="h-4 w-4 text-muted-foreground" />
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="grid grid-cols-3 gap-3 flex-1">
-              {TEMPLATE_OPTIONS.map(opt => (
-                <button
-                  key={opt.value}
-                  onClick={() => templateMutation.mutate(opt.value)}
-                  disabled={templateMutation.isPending}
-                  className={`p-3 rounded-lg border-2 text-left transition-all ${
-                    templateData?.template === opt.value
-                      ? "border-primary bg-primary/5"
-                      : "border-muted hover:border-primary/50"
-                  }`}
-                  data-testid={`button-template-${opt.value}`}
-                >
-                  <div className="font-medium text-sm">{opt.label}</div>
-                  <div className="text-xs text-muted-foreground mt-1">{opt.description}</div>
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center">
-              <a href="/p" target="_blank" rel="noopener noreferrer">
-                <Button variant="outline" size="sm" data-testid="button-preview-public-site">
-                  <ExternalLink className="h-4 w-4 mr-1" />
-                  Preview
-                </Button>
-              </a>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card data-testid="card-ai-capabilities">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">AI Chatbot Capabilities</CardTitle>
-          <Bot className="h-4 w-4 text-muted-foreground" />
-        </CardHeader>
-        <CardContent>
-          <p className="text-xs text-muted-foreground mb-4">
-            Control what your AI leasing assistant can do on the public website. Disabling a capability prevents the AI from performing that action.
-          </p>
-          <div className="space-y-3">
-            {aiTools?.map(tool => (
-              <div
-                key={tool.taskName}
-                className="flex items-center justify-between p-3 rounded-lg border bg-card"
-                data-testid={`ai-tool-row-${tool.taskName}`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="text-muted-foreground">
-                    {CATEGORY_ICONS[tool.category] || <Bot className="h-4 w-4" />}
-                  </div>
-                  <div>
-                    <div className="font-medium text-sm">{tool.displayName}</div>
-                    <div className="text-xs text-muted-foreground">{tool.description}</div>
-                  </div>
-                </div>
-                <button
-                  onClick={() => aiToolMutation.mutate({ taskName: tool.taskName, enabled: !tool.enabled })}
-                  disabled={aiToolMutation.isPending}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 ${
-                    tool.enabled ? "bg-primary" : "bg-gray-300"
-                  }`}
-                  data-testid={`toggle-ai-tool-${tool.taskName}`}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                      tool.enabled ? "translate-x-6" : "translate-x-1"
-                    }`}
-                  />
-                </button>
-              </div>
-            ))}
-            {!aiTools && (
-              <p className="text-center text-muted-foreground py-4 text-sm">Loading AI capabilities...</p>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card data-testid="card-uptime">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -400,206 +316,314 @@ export default function AdminPage() {
         </Card>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
-        <Card data-testid="card-softlocks">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Lock className="h-5 w-5" />
-              Soft Lock Metrics
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-sm text-muted-foreground">Active Locks</p>
-                <p className="text-2xl font-bold" data-testid="text-active-locks">
-                  {metrics?.softLocks.activeLocks || 0}
-                </p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Total (24h)</p>
-                <p className="text-2xl font-bold" data-testid="text-total-locks">
-                  {metrics?.softLocks.totalLocksLast24h || 0}
-                </p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Expired (24h)</p>
-                <p className="text-2xl font-bold text-orange-500" data-testid="text-expired-locks">
-                  {metrics?.softLocks.expiredLocksLast24h || 0}
-                </p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Conversion Rate</p>
-                <p className="text-2xl font-bold text-green-500" data-testid="text-lock-conversion">
-                  {metrics?.softLocks.conversionRate || 0}%
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      <Tabs defaultValue="admin" className="w-full">
+        <TabsList className="mb-4">
+          <TabsTrigger value="admin" className="flex items-center gap-2" data-testid="tab-admin">
+            <Settings className="h-4 w-4" />
+            Admin
+          </TabsTrigger>
+          <TabsTrigger value="ai-agent" className="flex items-center gap-2" data-testid="tab-ai-agent">
+            <Bot className="h-4 w-4" />
+            AI Agent
+          </TabsTrigger>
+          <TabsTrigger value="public-website" className="flex items-center gap-2" data-testid="tab-public-website">
+            <Globe className="h-4 w-4" />
+            Public Website
+          </TabsTrigger>
+        </TabsList>
 
-        <Card data-testid="card-funnel">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Users className="h-5 w-5" />
-              Booking Funnel
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {[
-                { label: "Inquiry", value: metrics?.bookings.conversionFunnel.inquiry || 0, color: "bg-blue-500" },
-                { label: "Offering", value: metrics?.bookings.conversionFunnel.offering || 0, color: "bg-indigo-500" },
-                { label: "Soft Locked", value: metrics?.bookings.conversionFunnel.softLocked || 0, color: "bg-purple-500" },
-                { label: "Confirming", value: metrics?.bookings.conversionFunnel.confirming || 0, color: "bg-orange-500" },
-                { label: "Synced", value: metrics?.bookings.conversionFunnel.synced || 0, color: "bg-green-500" },
-              ].map(stage => (
-                <div key={stage.label} className="flex items-center gap-3">
-                  <div className={`w-3 h-3 rounded-full ${stage.color}`} />
-                  <span className="text-sm flex-1">{stage.label}</span>
-                  <span className="font-bold" data-testid={`text-funnel-${stage.label.toLowerCase().replace(" ", "-")}`}>
-                    {stage.value}
-                  </span>
-                </div>
-              ))}
-              <div className="pt-2 border-t">
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Overall Conversion</span>
-                  <span className="font-bold text-green-500" data-testid="text-overall-conversion">
-                    {metrics?.bookings.overallConversionRate || 0}%
-                  </span>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card data-testid="card-slots">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Calendar className="h-5 w-5" />
-            Availability Slots
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-4 gap-4 text-center">
-            <div>
-              <p className="text-3xl font-bold text-green-500" data-testid="text-slots-available">
-                {metrics?.slots.available || 0}
-              </p>
-              <p className="text-sm text-muted-foreground">Available</p>
-            </div>
-            <div>
-              <p className="text-3xl font-bold text-purple-500" data-testid="text-slots-softlocked">
-                {metrics?.slots.softLocked || 0}
-              </p>
-              <p className="text-sm text-muted-foreground">Soft Locked</p>
-            </div>
-            <div>
-              <p className="text-3xl font-bold text-blue-500" data-testid="text-slots-booked">
-                {metrics?.slots.booked || 0}
-              </p>
-              <p className="text-sm text-muted-foreground">Booked</p>
-            </div>
-            <div>
-              <p className="text-3xl font-bold text-gray-500" data-testid="text-slots-blocked">
-                {metrics?.slots.pmsBlocked || 0}
-              </p>
-              <p className="text-sm text-muted-foreground">PMS Blocked</p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card data-testid="card-logs">
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Recent Action Logs</CardTitle>
-          <Select value={actionFilter} onValueChange={setActionFilter}>
-            <SelectTrigger className="w-48" data-testid="select-action-filter">
-              <SelectValue placeholder="Filter by action" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Actions</SelectItem>
-              {actionTypes.map(action => (
-                <SelectItem key={action} value={action}>{action}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-2 max-h-96 overflow-y-auto">
-            {logs?.length === 0 && (
-              <p className="text-center text-muted-foreground py-4">No action logs found</p>
-            )}
-            {logs?.slice(0, 50).map(log => (
-              <div
-                key={log.id}
-                className="flex items-start gap-3 p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
-                data-testid={`log-item-${log.id}`}
-              >
-                <Badge variant={log.permitted === "true" ? "default" : "destructive"} className="mt-0.5">
-                  {log.permitted === "true" ? "OK" : "DENIED"}
-                </Badge>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium">{log.action}</span>
-                    {log.previousState && log.newState && (
-                      <span className="text-xs text-muted-foreground">
-                        {log.previousState} → {log.newState}
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    {log.actorType}:{log.actorId.slice(0, 8)}...
-                    {log.targetType && ` → ${log.targetType}:${log.targetId?.slice(0, 8)}...`}
-                  </div>
-                  {log.reason && (
-                    <p className="text-xs text-muted-foreground mt-1">{log.reason}</p>
-                  )}
-                </div>
-                <span className="text-xs text-muted-foreground whitespace-nowrap">
-                  {formatDistanceToNow(new Date(log.createdAt), { addSuffix: true })}
-                </span>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      {queue && queue.items.length > 0 && (
-        <Card data-testid="card-queue-items">
-          <CardHeader>
-            <CardTitle>Write-Back Queue Items</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              {queue.items.map(item => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between p-3 rounded-lg border"
-                  data-testid={`queue-item-${item.id}`}
-                >
+        <TabsContent value="admin" className="space-y-6">
+          <div className="grid gap-6 md:grid-cols-2">
+            <Card data-testid="card-softlocks">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Lock className="h-5 w-5" />
+                  Soft Lock Metrics
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <p className="font-medium">Booking {item.id.slice(0, 8)}...</p>
-                    <p className="text-sm text-muted-foreground">
-                      Unit: {item.unitId.slice(0, 8)}... | Prospect: {item.prospectId.slice(0, 8)}...
+                    <p className="text-sm text-muted-foreground">Active Locks</p>
+                    <p className="text-2xl font-bold" data-testid="text-active-locks">
+                      {metrics?.softLocks.activeLocks || 0}
                     </p>
                   </div>
-                  <div className="text-right">
-                    <Badge variant={item.attempts > 2 ? "destructive" : "secondary"}>
-                      Attempt {item.attempts}/{item.maxAttempts}
-                    </Badge>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}
+                  <div>
+                    <p className="text-sm text-muted-foreground">Total (24h)</p>
+                    <p className="text-2xl font-bold" data-testid="text-total-locks">
+                      {metrics?.softLocks.totalLocksLast24h || 0}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Expired (24h)</p>
+                    <p className="text-2xl font-bold text-orange-500" data-testid="text-expired-locks">
+                      {metrics?.softLocks.expiredLocksLast24h || 0}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Conversion Rate</p>
+                    <p className="text-2xl font-bold text-green-500" data-testid="text-lock-conversion">
+                      {metrics?.softLocks.conversionRate || 0}%
                     </p>
                   </div>
                 </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+              </CardContent>
+            </Card>
+
+            <Card data-testid="card-funnel">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Users className="h-5 w-5" />
+                  Booking Funnel
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  {[
+                    { label: "Inquiry", value: metrics?.bookings.conversionFunnel.inquiry || 0, color: "bg-blue-500" },
+                    { label: "Offering", value: metrics?.bookings.conversionFunnel.offering || 0, color: "bg-indigo-500" },
+                    { label: "Soft Locked", value: metrics?.bookings.conversionFunnel.softLocked || 0, color: "bg-purple-500" },
+                    { label: "Confirming", value: metrics?.bookings.conversionFunnel.confirming || 0, color: "bg-orange-500" },
+                    { label: "Synced", value: metrics?.bookings.conversionFunnel.synced || 0, color: "bg-green-500" },
+                  ].map(stage => (
+                    <div key={stage.label} className="flex items-center gap-3">
+                      <div className={`w-3 h-3 rounded-full ${stage.color}`} />
+                      <span className="text-sm flex-1">{stage.label}</span>
+                      <span className="font-bold" data-testid={`text-funnel-${stage.label.toLowerCase().replace(" ", "-")}`}>
+                        {stage.value}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="pt-2 border-t">
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Overall Conversion</span>
+                      <span className="font-bold text-green-500" data-testid="text-overall-conversion">
+                        {metrics?.bookings.overallConversionRate || 0}%
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card data-testid="card-slots">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Calendar className="h-5 w-5" />
+                Availability Slots
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-4 gap-4 text-center">
+                <div>
+                  <p className="text-3xl font-bold text-green-500" data-testid="text-slots-available">
+                    {metrics?.slots.available || 0}
+                  </p>
+                  <p className="text-sm text-muted-foreground">Available</p>
+                </div>
+                <div>
+                  <p className="text-3xl font-bold text-purple-500" data-testid="text-slots-softlocked">
+                    {metrics?.slots.softLocked || 0}
+                  </p>
+                  <p className="text-sm text-muted-foreground">Soft Locked</p>
+                </div>
+                <div>
+                  <p className="text-3xl font-bold text-blue-500" data-testid="text-slots-booked">
+                    {metrics?.slots.booked || 0}
+                  </p>
+                  <p className="text-sm text-muted-foreground">Booked</p>
+                </div>
+                <div>
+                  <p className="text-3xl font-bold text-gray-500" data-testid="text-slots-blocked">
+                    {metrics?.slots.pmsBlocked || 0}
+                  </p>
+                  <p className="text-sm text-muted-foreground">PMS Blocked</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card data-testid="card-logs">
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle>Recent Action Logs</CardTitle>
+              <Select value={actionFilter} onValueChange={setActionFilter}>
+                <SelectTrigger className="w-48" data-testid="select-action-filter">
+                  <SelectValue placeholder="Filter by action" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Actions</SelectItem>
+                  {actionTypes.map(action => (
+                    <SelectItem key={action} value={action}>{action}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2 max-h-96 overflow-y-auto">
+                {logs?.length === 0 && (
+                  <p className="text-center text-muted-foreground py-4">No action logs found</p>
+                )}
+                {logs?.slice(0, 50).map(log => (
+                  <div
+                    key={log.id}
+                    className="flex items-start gap-3 p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
+                    data-testid={`log-item-${log.id}`}
+                  >
+                    <Badge variant={log.permitted === "true" ? "default" : "destructive"} className="mt-0.5">
+                      {log.permitted === "true" ? "OK" : "DENIED"}
+                    </Badge>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium">{log.action}</span>
+                        {log.previousState && log.newState && (
+                          <span className="text-xs text-muted-foreground">
+                            {log.previousState} → {log.newState}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-sm text-muted-foreground">
+                        {log.actorType}:{log.actorId.slice(0, 8)}...
+                        {log.targetType && ` → ${log.targetType}:${log.targetId?.slice(0, 8)}...`}
+                      </div>
+                      {log.reason && (
+                        <p className="text-xs text-muted-foreground mt-1">{log.reason}</p>
+                      )}
+                    </div>
+                    <span className="text-xs text-muted-foreground whitespace-nowrap">
+                      {formatDistanceToNow(new Date(log.createdAt), { addSuffix: true })}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          {queue && queue.items.length > 0 && (
+            <Card data-testid="card-queue-items">
+              <CardHeader>
+                <CardTitle>Write-Back Queue Items</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  {queue.items.map(item => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between p-3 rounded-lg border"
+                      data-testid={`queue-item-${item.id}`}
+                    >
+                      <div>
+                        <p className="font-medium">Booking {item.id.slice(0, 8)}...</p>
+                        <p className="text-sm text-muted-foreground">
+                          Prospect: {item.prospectId.slice(0, 12)}... | Unit: {item.unitId.slice(0, 8)}...
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <Badge variant={item.attempts >= item.maxAttempts ? "destructive" : "secondary"}>
+                          {item.attempts}/{item.maxAttempts} attempts
+                        </Badge>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+
+        <TabsContent value="ai-agent" className="space-y-6">
+          <Card data-testid="card-ai-capabilities">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">AI Chatbot Capabilities</CardTitle>
+              <Bot className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <p className="text-xs text-muted-foreground mb-4">
+                Control what your AI leasing assistant can do on the public website. Disabling a capability prevents the AI from performing that action.
+              </p>
+              <div className="space-y-3">
+                {aiTools?.map(tool => (
+                  <div
+                    key={tool.taskName}
+                    className="flex items-center justify-between p-3 rounded-lg border bg-card"
+                    data-testid={`ai-tool-row-${tool.taskName}`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="text-muted-foreground">
+                        {CATEGORY_ICONS[tool.category] || <Bot className="h-4 w-4" />}
+                      </div>
+                      <div>
+                        <div className="font-medium text-sm">{tool.displayName}</div>
+                        <div className="text-xs text-muted-foreground">{tool.description}</div>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => aiToolMutation.mutate({ taskName: tool.taskName, enabled: !tool.enabled })}
+                      disabled={aiToolMutation.isPending}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 ${
+                        tool.enabled ? "bg-primary" : "bg-gray-300"
+                      }`}
+                      data-testid={`toggle-ai-tool-${tool.taskName}`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                          tool.enabled ? "translate-x-6" : "translate-x-1"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                ))}
+                {!aiTools && (
+                  <p className="text-center text-muted-foreground py-4 text-sm">Loading AI capabilities...</p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="public-website" className="space-y-6">
+          <Card data-testid="card-template-picker">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Public Site Template</CardTitle>
+              <Palette className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-col sm:flex-row gap-4">
+                <div className="grid grid-cols-3 gap-3 flex-1">
+                  {TEMPLATE_OPTIONS.map(opt => (
+                    <button
+                      key={opt.value}
+                      onClick={() => templateMutation.mutate(opt.value)}
+                      disabled={templateMutation.isPending}
+                      className={`p-3 rounded-lg border-2 text-left transition-all ${
+                        templateData?.template === opt.value
+                          ? "border-primary bg-primary/5"
+                          : "border-muted hover:border-primary/50"
+                      }`}
+                      data-testid={`button-template-${opt.value}`}
+                    >
+                      <div className="font-medium text-sm">{opt.label}</div>
+                      <div className="text-xs text-muted-foreground mt-1">{opt.description}</div>
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center">
+                  <a href="/p" target="_blank" rel="noopener noreferrer">
+                    <Button variant="outline" size="sm" data-testid="button-preview-public-site">
+                      <ExternalLink className="h-4 w-4 mr-1" />
+                      Preview
+                    </Button>
+                  </a>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
