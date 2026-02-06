@@ -179,7 +179,7 @@ export function ChatWidget() {
             placeholder="Type a message..."
             disabled={!sessionId || sendMutation.isPending}
             data-testid="input-chat-message"
-            className="flex-1 rounded-full border border-gray-300 px-4 py-2 text-sm outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
+            className="flex-1 rounded-full border border-gray-300 px-4 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
           />
           <button
             onClick={handleSend}
