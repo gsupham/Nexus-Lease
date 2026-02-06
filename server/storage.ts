@@ -78,6 +78,8 @@ export interface IStorage {
   
   confirmBookingTransaction(slotId: string, softLockId: string, prospectId: string): Promise<void>;
   
+  getAvailabilityForTenant(tenantId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]>;
+  
   getPublishedProperties(tenantId: string): Promise<Property[]>;
   getPublishedPropertyById(propertyId: string): Promise<Property | undefined>;
   getPublishedUnitsForProperty(propertyId: string): Promise<Unit[]>;
@@ -236,6 +238,19 @@ export class DbStorage implements IStorage {
         and(
           eq(availabilityCache.tenantId, tenantId),
           inArray(availabilityCache.unitId, unitIds),
+          lte(availabilityCache.startTimeUtc, endTime),
+          gte(availabilityCache.endTimeUtc, startTime)
+        )
+      );
+  }
+
+  async getAvailabilityForTenant(tenantId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]> {
+    return await db
+      .select()
+      .from(availabilityCache)
+      .where(
+        and(
+          eq(availabilityCache.tenantId, tenantId),
           lte(availabilityCache.startTimeUtc, endTime),
           gte(availabilityCache.endTimeUtc, startTime)
         )

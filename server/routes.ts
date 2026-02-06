@@ -177,6 +177,37 @@ export async function registerRoutes(
     sendSuccess(res, locks);
   }));
 
+  app.get("/api/calendar/tenant", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const startTime = req.query.startTime ? new Date(req.query.startTime as string) : new Date();
+    const endTime = req.query.endTime ? new Date(req.query.endTime as string) : new Date(startTime.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+    await availabilityEngine.expireSoftLocks();
+
+    const availability = await storage.getAvailabilityForTenant(tenantId, startTime, endTime);
+    const allSoftLocks = await storage.getSoftLocks(tenantId);
+    const now = new Date();
+    const activeSoftLocks = allSoftLocks.filter(lock => new Date(lock.expiresAt) > now);
+
+    const negotiations = activeSoftLocks
+      .map(lock => {
+        const slot = availability.find(a => a.id === lock.slotId);
+        if (!slot) return null;
+        return {
+          id: lock.id,
+          slotId: lock.slotId,
+          prospectId: lock.prospectId,
+          unitId: slot.unitId,
+          startTimeUtc: slot.startTimeUtc.toISOString(),
+          expiresAtUtc: lock.expiresAt.toISOString(),
+          status: "SOFT_LOCK",
+        };
+      })
+      .filter(Boolean);
+
+    sendSuccess(res, { availability, negotiations });
+  }));
+
   app.get("/api/calendar/property/:propertyId", requireTenant, asyncHandler(async (req, res) => {
     const tenantId = getTenantId(req);
     const { propertyId } = req.params;
@@ -222,14 +253,21 @@ export async function registerRoutes(
     const now = new Date();
     const softLocks = allSoftLocks.filter(lock => new Date(lock.expiresAt) > now);
     
-    const negotiations = softLocks.map(lock => ({
-      id: lock.id,
-      prospectId: lock.prospectId,
-      unitId: unitId,
-      startTimeUtc: availability.find(a => a.id === lock.slotId)?.startTimeUtc.toISOString() || "",
-      expiresAtUtc: lock.expiresAt.toISOString(),
-      status: "SOFT_LOCK",
-    }));
+    const negotiations = softLocks
+      .map(lock => {
+        const slot = availability.find(a => a.id === lock.slotId);
+        if (!slot) return null;
+        return {
+          id: lock.id,
+          slotId: lock.slotId,
+          prospectId: lock.prospectId,
+          unitId: unitId,
+          startTimeUtc: slot.startTimeUtc.toISOString(),
+          expiresAtUtc: lock.expiresAt.toISOString(),
+          status: "SOFT_LOCK",
+        };
+      })
+      .filter(Boolean);
     
     sendSuccess(res, { availability, softLocks, negotiations });
   }));
