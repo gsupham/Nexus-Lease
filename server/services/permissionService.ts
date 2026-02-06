@@ -170,6 +170,22 @@ export function getPermittedActionsForAI(conversationState: ConversationState): 
     .map(([name]) => name);
 }
 
+export async function checkAIToolEnabled(tenantId: string, taskName: string): Promise<{ enabled: boolean; disabledMessage?: string }> {
+  const { getTaskByName } = await import("./aiTaskRegistry");
+  const task = getTaskByName(taskName);
+  if (!task) {
+    return { enabled: false, disabledMessage: "Unknown AI task." };
+  }
+
+  const permission = await storage.getAIToolPermission(tenantId, taskName);
+  if (permission) {
+    const enabled = permission.enabled === "true";
+    return { enabled, disabledMessage: enabled ? undefined : task.disabledMessage };
+  }
+
+  return { enabled: task.defaultEnabled, disabledMessage: task.defaultEnabled ? undefined : task.disabledMessage };
+}
+
 export function getPermittedActionsForRole(role: AgentRole): string[] {
   return Object.entries(actionRegistry)
     .filter(([_, action]) => {

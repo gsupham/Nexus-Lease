@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
-import { Activity, Database, CheckCircle, AlertTriangle, XCircle, Clock, TrendingUp, Users, Lock, Calendar, Palette, ExternalLink } from "lucide-react";
+import { Activity, Database, CheckCircle, AlertTriangle, XCircle, Clock, TrendingUp, Users, Lock, Calendar, Palette, ExternalLink, Bot, Search, Info, CalendarCheck, BookOpen } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
 
@@ -66,6 +66,21 @@ interface ActionLog {
   metadata: unknown;
   createdAt: string;
 }
+
+interface AIToolConfig {
+  taskName: string;
+  displayName: string;
+  description: string;
+  category: string;
+  enabled: boolean;
+}
+
+const CATEGORY_ICONS: Record<string, React.ReactNode> = {
+  search: <Search className="h-4 w-4" />,
+  info: <Info className="h-4 w-4" />,
+  scheduling: <CalendarCheck className="h-4 w-4" />,
+  management: <BookOpen className="h-4 w-4" />,
+};
 
 interface QueueStatus {
   size: number;
@@ -171,6 +186,35 @@ export default function AdminPage() {
     refetchInterval: 5000,
   });
 
+  const { data: aiTools } = useQuery<AIToolConfig[]>({
+    queryKey: ["ai-tools"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/ai-tools");
+      if (!res.ok) throw new Error("Failed to fetch AI tools");
+      const data = await res.json();
+      return data.data || data;
+    },
+  });
+
+  const aiToolMutation = useMutation({
+    mutationFn: async ({ taskName, enabled }: { taskName: string; enabled: boolean }) => {
+      const res = await fetch(`/api/admin/ai-tools/${taskName}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      });
+      if (!res.ok) throw new Error("Failed to update AI tool");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["ai-tools"] });
+      toast.success("AI capability updated");
+    },
+    onError: () => {
+      toast.error("Failed to update AI capability");
+    },
+  });
+
   const { data: logs } = useQuery<ActionLog[]>({
     queryKey: ["adminLogs", actionFilter],
     queryFn: async () => {
@@ -236,6 +280,54 @@ export default function AdminPage() {
                 </Button>
               </a>
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card data-testid="card-ai-capabilities">
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="text-sm font-medium">AI Chatbot Capabilities</CardTitle>
+          <Bot className="h-4 w-4 text-muted-foreground" />
+        </CardHeader>
+        <CardContent>
+          <p className="text-xs text-muted-foreground mb-4">
+            Control what your AI leasing assistant can do on the public website. Disabling a capability prevents the AI from performing that action.
+          </p>
+          <div className="space-y-3">
+            {aiTools?.map(tool => (
+              <div
+                key={tool.taskName}
+                className="flex items-center justify-between p-3 rounded-lg border bg-card"
+                data-testid={`ai-tool-row-${tool.taskName}`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="text-muted-foreground">
+                    {CATEGORY_ICONS[tool.category] || <Bot className="h-4 w-4" />}
+                  </div>
+                  <div>
+                    <div className="font-medium text-sm">{tool.displayName}</div>
+                    <div className="text-xs text-muted-foreground">{tool.description}</div>
+                  </div>
+                </div>
+                <button
+                  onClick={() => aiToolMutation.mutate({ taskName: tool.taskName, enabled: !tool.enabled })}
+                  disabled={aiToolMutation.isPending}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 ${
+                    tool.enabled ? "bg-primary" : "bg-gray-300"
+                  }`}
+                  data-testid={`toggle-ai-tool-${tool.taskName}`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                      tool.enabled ? "translate-x-6" : "translate-x-1"
+                    }`}
+                  />
+                </button>
+              </div>
+            ))}
+            {!aiTools && (
+              <p className="text-center text-muted-foreground py-4 text-sm">Loading AI capabilities...</p>
+            )}
           </div>
         </CardContent>
       </Card>

@@ -598,5 +598,47 @@ export async function registerRoutes(
     sendSuccess(res, queueStatus);
   }));
 
+  app.get("/api/admin/ai-tools", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const { getAllTasks } = await import("./services/aiTaskRegistry");
+    const allTasks = getAllTasks();
+    const permissions = await storage.getAIToolPermissions(tenantId);
+    const permMap = new Map(permissions.map(p => [p.taskName, p.enabled === "true"]));
+
+    const tools = allTasks.map(task => ({
+      taskName: task.taskName,
+      displayName: task.displayName,
+      description: task.description,
+      category: task.category,
+      enabled: permMap.has(task.taskName) ? permMap.get(task.taskName)! : task.defaultEnabled,
+    }));
+
+    sendSuccess(res, tools);
+  }));
+
+  app.patch("/api/admin/ai-tools/:taskName", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const { taskName } = req.params;
+
+    const { getTaskByName } = await import("./services/aiTaskRegistry");
+    const task = getTaskByName(taskName as string);
+    if (!task) {
+      return sendNotFound(res, "AI Task");
+    }
+
+    const schema = z.object({ enabled: z.boolean() });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendValidationError(res, formatZodErrors(parsed.error) as any);
+    }
+
+    const result = await storage.upsertAIToolPermission(tenantId, taskName as string, parsed.data.enabled);
+    sendSuccess(res, {
+      taskName: task.taskName,
+      displayName: task.displayName,
+      enabled: result.enabled === "true",
+    });
+  }));
+
   return httpServer;
 }

@@ -1,6 +1,8 @@
 import OpenAI from "openai";
 import { storage } from "../storage";
 import { availabilityEngine } from "./availabilityEngine";
+import { checkAIToolEnabled } from "./permissionService";
+import { getTaskForTool } from "./aiTaskRegistry";
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -96,6 +98,13 @@ When presenting units, highlight key selling points like rent, bedrooms, bathroo
 When presenting available tour times, group them by date for easy reading.`;
 
 async function executeToolCall(name: string, args: Record<string, unknown>, tenantId: string): Promise<string> {
+  const task = getTaskForTool(name);
+  if (task) {
+    const permCheck = await checkAIToolEnabled(tenantId, task.taskName);
+    if (!permCheck.enabled) {
+      return JSON.stringify({ disabled: true, message: permCheck.disabledMessage });
+    }
+  }
 
   switch (name) {
     case "searchProperties": {

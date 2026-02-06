@@ -9,7 +9,8 @@ import {
   type ActionLog, type InsertActionLog,
   type Tenant,
   type ChatSession, type InsertChatSession,
-  properties, units, agents, availabilityCache, softLocks, leadConversations, messages, actionLogs, tenants, chatSessions
+  type AIToolPermission, type InsertAIToolPermission,
+  properties, units, agents, availabilityCache, softLocks, leadConversations, messages, actionLogs, tenants, chatSessions, aiToolPermissions
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
@@ -98,6 +99,10 @@ export interface IStorage {
   createChatSession(session: InsertChatSession): Promise<ChatSession>;
   getChatSession(id: string): Promise<ChatSession | undefined>;
   updateChatSession(id: string, updates: { messageHistory?: Array<{ role: string; content: string }>; conversationId?: string; prospectId?: string }): Promise<ChatSession | undefined>;
+
+  getAIToolPermissions(tenantId: string): Promise<AIToolPermission[]>;
+  getAIToolPermission(tenantId: string, taskName: string): Promise<AIToolPermission | undefined>;
+  upsertAIToolPermission(tenantId: string, taskName: string, enabled: boolean): Promise<AIToolPermission>;
   
   getAppointments(tenantId: string, filters?: { 
     propertyId?: string; 
@@ -723,6 +728,34 @@ export class DbStorage implements IStorage {
 
   async updateChatSession(id: string, updates: { messageHistory?: Array<{ role: string; content: string }>; conversationId?: string; prospectId?: string }): Promise<ChatSession | undefined> {
     const [result] = await db.update(chatSessions).set({ ...updates, updatedAt: new Date() }).where(eq(chatSessions.id, id)).returning();
+    return result;
+  }
+
+  async getAIToolPermissions(tenantId: string): Promise<AIToolPermission[]> {
+    return await db.select().from(aiToolPermissions).where(eq(aiToolPermissions.tenantId, tenantId));
+  }
+
+  async getAIToolPermission(tenantId: string, taskName: string): Promise<AIToolPermission | undefined> {
+    const [result] = await db.select().from(aiToolPermissions).where(
+      and(eq(aiToolPermissions.tenantId, tenantId), eq(aiToolPermissions.taskName, taskName))
+    );
+    return result;
+  }
+
+  async upsertAIToolPermission(tenantId: string, taskName: string, enabled: boolean): Promise<AIToolPermission> {
+    const existing = await this.getAIToolPermission(tenantId, taskName);
+    if (existing) {
+      const [result] = await db.update(aiToolPermissions)
+        .set({ enabled: enabled ? "true" : "false", updatedAt: new Date() })
+        .where(eq(aiToolPermissions.id, existing.id))
+        .returning();
+      return result;
+    }
+    const [result] = await db.insert(aiToolPermissions).values({
+      tenantId,
+      taskName,
+      enabled: enabled ? "true" : "false",
+    }).returning();
     return result;
   }
 }

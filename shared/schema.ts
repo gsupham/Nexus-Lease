@@ -217,6 +217,19 @@ export const insertChatSessionSchema = createInsertSchema(chatSessions).omit({
   updatedAt: true,
 });
 
+export const aiToolPermissions = pgTable("ai_tool_permissions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  taskName: text("task_name").notNull(),
+  enabled: text("enabled").notNull().default("true"),
+  updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+});
+
+export const insertAIToolPermissionSchema = createInsertSchema(aiToolPermissions).omit({
+  id: true,
+  updatedAt: true,
+});
+
 export const insertActionLogSchema = createInsertSchema(actionLogs).omit({
   id: true,
   createdAt: true,
@@ -267,3 +280,6 @@ export type Message = typeof messages.$inferSelect;
 
 export type InsertChatSession = z.infer<typeof insertChatSessionSchema>;
 export type ChatSession = typeof chatSessions.$inferSelect;
+
+export type InsertAIToolPermission = z.infer<typeof insertAIToolPermissionSchema>;
+export type AIToolPermission = typeof aiToolPermissions.$inferSelect;
