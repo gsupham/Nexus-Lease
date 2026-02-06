@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Calendar, Clock, Lock, Unlock, Plus, Bed, Bath, Square, Home, Tag, User, Phone, Mail, MessageSquare, ExternalLink, Image, X, FileText, Save } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import {
   Select,
@@ -511,164 +512,46 @@ export default function UnitDetail() {
 
   return (
     <div className="p-8">
-      <div className="mb-6">
-        {property && (
-          <Link href={`/properties/${property.id}`}>
-            <Button variant="ghost" size="sm" className="mb-4" data-testid="button-back">
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Back to {property.name}
-            </Button>
-          </Link>
-        )}
+      {property && (
+        <Link href={`/properties/${property.id}`}>
+          <Button variant="ghost" size="sm" className="mb-4" data-testid="button-back">
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back to {property.name}
+          </Button>
+        </Link>
+      )}
 
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-4 mb-2">
-              <h1 className="text-3xl font-bold" data-testid="text-unit-number">
-                Unit {unit.unitNumber}
-              </h1>
-              <a href={`/p/${unit.propertyId}/units/${unit.id}`} target="_blank" rel="noopener noreferrer">
-                <Button variant="outline" size="sm" data-testid="button-view-public">
-                  <ExternalLink className="h-4 w-4 mr-2" />
-                  View Public Page
-                </Button>
-              </a>
-            </div>
-            <div className="flex items-center gap-3 mb-2">
-              <Badge 
-                variant={unit.status === "Vacant" ? "default" : "secondary"}
-                className={unit.status === "Vacant" ? "bg-chart-3 hover:bg-chart-3" : ""}
-              >
-                {unit.status}
-              </Badge>
-              {unit.currentRent && (
-                <span className="text-muted-foreground">${unit.currentRent}/month</span>
-              )}
-            </div>
-            {property && (
-              <p className="text-sm text-muted-foreground" data-testid="unit-address">{property.address}</p>
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <div className="flex items-center gap-4 mb-2">
+            <h1 className="text-3xl font-bold" data-testid="text-unit-number">
+              Unit {unit.unitNumber}
+            </h1>
+            <a href={`/p/${unit.propertyId}/units/${unit.id}`} target="_blank" rel="noopener noreferrer">
+              <Button variant="outline" size="sm" data-testid="button-view-public">
+                <ExternalLink className="h-4 w-4 mr-2" />
+                View Public Page
+              </Button>
+            </a>
+          </div>
+          <div className="flex items-center gap-3 mb-2">
+            <Badge 
+              variant={unit.status === "Vacant" ? "default" : "secondary"}
+              className={unit.status === "Vacant" ? "bg-chart-3 hover:bg-chart-3" : ""}
+            >
+              {unit.status}
+            </Badge>
+            {unit.currentRent && (
+              <span className="text-muted-foreground">${unit.currentRent}/month</span>
             )}
           </div>
-
-          <div className="flex gap-2">
-            <Dialog open={slotDialogOpen} onOpenChange={setSlotDialogOpen}>
-              <DialogTrigger asChild>
-                <Button variant="outline" data-testid="button-add-slot">
-                  <Plus className="mr-2 h-4 w-4" />
-                  Add Available Slot
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>Create Available Time Slot</DialogTitle>
-                </DialogHeader>
-                <div className="space-y-4 pt-4">
-                  <div>
-                    <Label>Start Time</Label>
-                    <Input
-                      type="datetime-local"
-                      value={slotStartTime}
-                      onChange={(e) => setSlotStartTime(e.target.value)}
-                      data-testid="input-slot-start"
-                    />
-                  </div>
-                  <div>
-                    <Label>End Time</Label>
-                    <Input
-                      type="datetime-local"
-                      value={slotEndTime}
-                      onChange={(e) => setSlotEndTime(e.target.value)}
-                      data-testid="input-slot-end"
-                    />
-                  </div>
-                  <Button
-                    className="w-full"
-                    onClick={() => {
-                      if (!slotStartTime || !slotEndTime) {
-                        toast.error("Please fill all fields");
-                        return;
-                      }
-                      createSlotMutation.mutate({
-                        unitId: unit.id,
-                        startTimeUtc: new Date(slotStartTime).toISOString(),
-                        endTimeUtc: new Date(slotEndTime).toISOString(),
-                      });
-                    }}
-                    disabled={createSlotMutation.isPending}
-                    data-testid="button-create-slot"
-                  >
-                    {createSlotMutation.isPending ? "Creating..." : "Create Slot"}
-                  </Button>
-                </div>
-              </DialogContent>
-            </Dialog>
-
-            <Dialog open={blockDialogOpen} onOpenChange={setBlockDialogOpen}>
-              <DialogTrigger asChild>
-                <Button variant="destructive" data-testid="button-add-block">
-                  <Plus className="mr-2 h-4 w-4" />
-                  Add Block
-                </Button>
-              </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Create Manual Block</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-4 pt-4">
-                <div>
-                  <Label>Start Time</Label>
-                  <Input
-                    type="datetime-local"
-                    value={blockStartTime}
-                    onChange={(e) => setBlockStartTime(e.target.value)}
-                    data-testid="input-block-start"
-                  />
-                </div>
-                <div>
-                  <Label>End Time</Label>
-                  <Input
-                    type="datetime-local"
-                    value={blockEndTime}
-                    onChange={(e) => setBlockEndTime(e.target.value)}
-                    data-testid="input-block-end"
-                  />
-                </div>
-                <div>
-                  <Label>Reason</Label>
-                  <Input
-                    value={blockReason}
-                    onChange={(e) => setBlockReason(e.target.value)}
-                    placeholder="Maintenance, inspection, etc."
-                    data-testid="input-block-reason"
-                  />
-                </div>
-                <Button
-                  className="w-full"
-                  onClick={() => {
-                    if (!blockStartTime || !blockEndTime || !blockReason) {
-                      toast.error("Please fill all fields");
-                      return;
-                    }
-                    createBlockMutation.mutate({
-                      unitId: unit.id,
-                      startTimeUtc: new Date(blockStartTime).toISOString(),
-                      endTimeUtc: new Date(blockEndTime).toISOString(),
-                      reason: blockReason,
-                    });
-                  }}
-                  disabled={createBlockMutation.isPending}
-                  data-testid="button-create-block"
-                >
-                  {createBlockMutation.isPending ? "Creating..." : "Create Block"}
-                </Button>
-              </div>
-            </DialogContent>
-            </Dialog>
-          </div>
+          {property && (
+            <p className="text-sm text-muted-foreground" data-testid="unit-address">{property.address}</p>
+          )}
         </div>
       </div>
 
-      <Card className="mb-6">
+      <Card className="mb-4">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Home className="h-5 w-5" />
@@ -708,17 +591,6 @@ export default function UnitDetail() {
               </div>
             )}
           </div>
-          {unit.amenities && unit.amenities.length > 0 && (
-            <div data-testid="unit-amenities" className="mb-4">
-              <p className="text-sm text-muted-foreground mb-2">Amenities</p>
-              <div className="flex flex-wrap gap-2">
-                {unit.amenities.map((amenity, idx) => (
-                  <Badge key={idx} variant="outline">{amenity}</Badge>
-                ))}
-              </div>
-            </div>
-          )}
-          
           <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50" data-testid="unit-agent">
             <User className="h-5 w-5 text-primary" />
             <div className="flex-1">
@@ -742,259 +614,410 @@ export default function UnitDetail() {
         </CardContent>
       </Card>
 
-      <Card className="mb-6">
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <CardTitle className="flex items-center gap-2">
-              <FileText className="h-5 w-5" />
-              Public Listing Content
-            </CardTitle>
-            <Button
-              size="sm"
-              onClick={handleSaveUnitDetails}
-              disabled={updateDetailsMutation.isPending}
-              data-testid="button-save-unit-details"
-            >
-              <Save className="h-4 w-4 mr-1" />
-              {updateDetailsMutation.isPending ? "Saving..." : "Save"}
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div>
-            <Label htmlFor="unit-headline">Headline</Label>
-            <Input
-              id="unit-headline"
-              placeholder="Eye-catching headline for this unit"
-              value={unitHeadline}
-              onChange={(e) => setUnitHeadline(e.target.value)}
-              data-testid="input-unit-headline"
-            />
-            <p className="text-xs text-muted-foreground mt-1">A short, attention-grabbing headline shown on the public listing</p>
-          </div>
-          <div>
-            <Label htmlFor="unit-description">Description</Label>
-            <Textarea
-              id="unit-description"
-              placeholder="Describe this unit, its features, views, and what makes it special..."
-              value={unitDescription}
-              onChange={(e) => setUnitDescription(e.target.value)}
-              rows={4}
-              data-testid="input-unit-description"
-            />
-            <p className="text-xs text-muted-foreground mt-1">Detailed description shown on the public unit page</p>
-          </div>
-        </CardContent>
-      </Card>
+      <Tabs defaultValue="details" className="w-full">
+        <TabsList className="mb-4">
+          <TabsTrigger value="details" className="flex items-center gap-2" data-testid="tab-unit-detail">
+            <FileText className="h-4 w-4" />
+            Unit Detail
+          </TabsTrigger>
+          <TabsTrigger value="calendar" className="flex items-center gap-2" data-testid="tab-calendar">
+            <Calendar className="h-4 w-4" />
+            Calendar
+          </TabsTrigger>
+        </TabsList>
 
-      <Card className="mb-6">
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <CardTitle className="flex items-center gap-2">
-              <Image className="h-5 w-5" />
-              Unit Photos
-            </CardTitle>
-            <ObjectUploader
-              maxNumberOfFiles={10}
-              maxFileSize={10485760}
-              onGetUploadParameters={async (file) => {
-                const res = await fetch("/api/uploads/request-url", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    name: file.name,
-                    size: file.size,
-                    contentType: file.type,
-                  }),
-                });
-                const { uploadURL, objectPath } = await res.json();
-                file.meta = { ...file.meta, objectPath };
-                return {
-                  method: "PUT" as const,
-                  url: uploadURL,
-                  headers: { "Content-Type": file.type || "application/octet-stream" },
-                };
-              }}
-              onComplete={handlePhotoUploadComplete}
-              buttonClassName="h-8"
-            >
-              <Plus className="h-4 w-4 mr-1" />
-              Add Photos
-            </ObjectUploader>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {unit.photos && unit.photos.length > 0 ? (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              {unit.photos.map((photo, index) => (
-                <div key={index} className="relative group aspect-video bg-muted rounded-lg overflow-hidden">
-                  <img
-                    src={photo.startsWith("/objects/") ? photo : photo}
-                    alt={`Unit photo ${index + 1}`}
-                    className="w-full h-full object-cover"
-                  />
-                  <button
-                    onClick={() => handleRemovePhoto(photo)}
-                    className="absolute top-2 right-2 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
-                    data-testid={`button-remove-photo-${index}`}
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-8 text-muted-foreground">
-              <Image className="h-12 w-12 mx-auto mb-2 opacity-30" />
-              <p>No photos uploaded yet</p>
-              <p className="text-sm">Add photos to showcase this unit on the public page</p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card className="mb-6">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Calendar className="h-5 w-5" />
-            Availability Calendar
-          </CardTitle>
-          <div className="flex gap-4 mt-2 flex-wrap">
-            <div className="flex items-center gap-2 text-sm">
-              <div className="h-3 w-3 rounded bg-chart-3"></div>
-              <span className="text-muted-foreground">Available</span>
-            </div>
-            <div className="flex items-center gap-2 text-sm">
-              <div className="h-3 w-3 rounded bg-accent opacity-60" style={{ backgroundImage: "repeating-linear-gradient(45deg, transparent, transparent 2px, rgba(0,0,0,0.3) 2px, rgba(0,0,0,0.3) 4px)" }}></div>
-              <span className="text-muted-foreground">Soft Lock (Negotiating)</span>
-            </div>
-            <div className="flex items-center gap-2 text-sm">
-              <div className="h-3 w-3 rounded bg-primary"></div>
-              <span className="text-muted-foreground">Booked</span>
-            </div>
-            <div className="flex items-center gap-2 text-sm">
-              <div className="h-3 w-3 rounded bg-destructive"></div>
-              <span className="text-muted-foreground">PMS Blocked</span>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto">
-            <div className="min-w-[900px]">
-              <div className="grid grid-cols-[60px_repeat(14,1fr)] gap-1 mb-2">
-                <div></div>
-                {days.map((day, i) => (
-                  <div key={i} className="text-center text-xs text-muted-foreground">
-                    <div className="font-semibold">{format(day, "EEE")}</div>
-                    <div>{format(day, "MMM d")}</div>
-                  </div>
-                ))}
+        <TabsContent value="details" className="space-y-6">
+          <Card>
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <FileText className="h-5 w-5" />
+                  Public Listing Content
+                </CardTitle>
+                <Button
+                  size="sm"
+                  onClick={handleSaveUnitDetails}
+                  disabled={updateDetailsMutation.isPending}
+                  data-testid="button-save-unit-details"
+                >
+                  <Save className="h-4 w-4 mr-1" />
+                  {updateDetailsMutation.isPending ? "Saving..." : "Save"}
+                </Button>
               </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div>
+                <Label htmlFor="unit-headline">Headline</Label>
+                <Input
+                  id="unit-headline"
+                  placeholder="Eye-catching headline for this unit"
+                  value={unitHeadline}
+                  onChange={(e) => setUnitHeadline(e.target.value)}
+                  data-testid="input-unit-headline"
+                />
+                <p className="text-xs text-muted-foreground mt-1">A short, attention-grabbing headline shown on the public listing</p>
+              </div>
+              <div>
+                <Label htmlFor="unit-description">Description</Label>
+                <Textarea
+                  id="unit-description"
+                  placeholder="Describe this unit, its features, views, and what makes it special..."
+                  value={unitDescription}
+                  onChange={(e) => setUnitDescription(e.target.value)}
+                  rows={4}
+                  data-testid="input-unit-description"
+                />
+                <p className="text-xs text-muted-foreground mt-1">Detailed description shown on the public unit page</p>
+              </div>
+            </CardContent>
+          </Card>
 
-              {hours.map((hour) => (
-                <div key={hour} className="grid grid-cols-[60px_repeat(14,1fr)] gap-1 mb-1">
-                  <div className="text-xs text-muted-foreground text-right pr-2 pt-1">
-                    {hour}:00
+          {unit.amenities && unit.amenities.length > 0 && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Tag className="h-5 w-5" />
+                  Amenities
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="flex flex-wrap gap-2" data-testid="unit-amenities">
+                  {unit.amenities.map((amenity, idx) => (
+                    <Badge key={idx} variant="outline">{amenity}</Badge>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          <Card>
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Image className="h-5 w-5" />
+                  Unit Photos
+                </CardTitle>
+                <ObjectUploader
+                  maxNumberOfFiles={10}
+                  maxFileSize={10485760}
+                  onGetUploadParameters={async (file) => {
+                    const res = await fetch("/api/uploads/request-url", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        name: file.name,
+                        size: file.size,
+                        contentType: file.type,
+                      }),
+                    });
+                    const { uploadURL, objectPath } = await res.json();
+                    file.meta = { ...file.meta, objectPath };
+                    return {
+                      method: "PUT" as const,
+                      url: uploadURL,
+                      headers: { "Content-Type": file.type || "application/octet-stream" },
+                    };
+                  }}
+                  onComplete={handlePhotoUploadComplete}
+                  buttonClassName="h-8"
+                >
+                  <Plus className="h-4 w-4 mr-1" />
+                  Add Photos
+                </ObjectUploader>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {unit.photos && unit.photos.length > 0 ? (
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  {unit.photos.map((photo, index) => (
+                    <div key={index} className="relative group aspect-video bg-muted rounded-lg overflow-hidden">
+                      <img
+                        src={photo.startsWith("/objects/") ? photo : photo}
+                        alt={`Unit photo ${index + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        onClick={() => handleRemovePhoto(photo)}
+                        className="absolute top-2 right-2 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                        data-testid={`button-remove-photo-${index}`}
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8 text-muted-foreground">
+                  <Image className="h-12 w-12 mx-auto mb-2 opacity-30" />
+                  <p>No photos uploaded yet</p>
+                  <p className="text-sm">Add photos to showcase this unit on the public page</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="calendar" className="space-y-6">
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center gap-2">
+                  <Calendar className="h-5 w-5" />
+                  Availability Calendar
+                </CardTitle>
+                <div className="flex gap-2">
+                  <Dialog open={slotDialogOpen} onOpenChange={setSlotDialogOpen}>
+                    <DialogTrigger asChild>
+                      <Button variant="outline" size="sm" data-testid="button-add-slot">
+                        <Plus className="mr-2 h-4 w-4" />
+                        Add Available Slot
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent>
+                      <DialogHeader>
+                        <DialogTitle>Create Available Time Slot</DialogTitle>
+                      </DialogHeader>
+                      <div className="space-y-4 pt-4">
+                        <div>
+                          <Label>Start Time</Label>
+                          <Input
+                            type="datetime-local"
+                            value={slotStartTime}
+                            onChange={(e) => setSlotStartTime(e.target.value)}
+                            data-testid="input-slot-start"
+                          />
+                        </div>
+                        <div>
+                          <Label>End Time</Label>
+                          <Input
+                            type="datetime-local"
+                            value={slotEndTime}
+                            onChange={(e) => setSlotEndTime(e.target.value)}
+                            data-testid="input-slot-end"
+                          />
+                        </div>
+                        <Button
+                          className="w-full"
+                          onClick={() => {
+                            if (!slotStartTime || !slotEndTime) {
+                              toast.error("Please fill all fields");
+                              return;
+                            }
+                            createSlotMutation.mutate({
+                              unitId: unit.id,
+                              startTimeUtc: new Date(slotStartTime).toISOString(),
+                              endTimeUtc: new Date(slotEndTime).toISOString(),
+                            });
+                          }}
+                          disabled={createSlotMutation.isPending}
+                          data-testid="button-create-slot"
+                        >
+                          {createSlotMutation.isPending ? "Creating..." : "Create Slot"}
+                        </Button>
+                      </div>
+                    </DialogContent>
+                  </Dialog>
+
+                  <Dialog open={blockDialogOpen} onOpenChange={setBlockDialogOpen}>
+                    <DialogTrigger asChild>
+                      <Button variant="destructive" size="sm" data-testid="button-add-block">
+                        <Plus className="mr-2 h-4 w-4" />
+                        Add Block
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent>
+                      <DialogHeader>
+                        <DialogTitle>Create Manual Block</DialogTitle>
+                      </DialogHeader>
+                      <div className="space-y-4 pt-4">
+                        <div>
+                          <Label>Start Time</Label>
+                          <Input
+                            type="datetime-local"
+                            value={blockStartTime}
+                            onChange={(e) => setBlockStartTime(e.target.value)}
+                            data-testid="input-block-start"
+                          />
+                        </div>
+                        <div>
+                          <Label>End Time</Label>
+                          <Input
+                            type="datetime-local"
+                            value={blockEndTime}
+                            onChange={(e) => setBlockEndTime(e.target.value)}
+                            data-testid="input-block-end"
+                          />
+                        </div>
+                        <div>
+                          <Label>Reason</Label>
+                          <Input
+                            value={blockReason}
+                            onChange={(e) => setBlockReason(e.target.value)}
+                            placeholder="Maintenance, inspection, etc."
+                            data-testid="input-block-reason"
+                          />
+                        </div>
+                        <Button
+                          className="w-full"
+                          onClick={() => {
+                            if (!blockStartTime || !blockEndTime || !blockReason) {
+                              toast.error("Please fill all fields");
+                              return;
+                            }
+                            createBlockMutation.mutate({
+                              unitId: unit.id,
+                              startTimeUtc: new Date(blockStartTime).toISOString(),
+                              endTimeUtc: new Date(blockEndTime).toISOString(),
+                              reason: blockReason,
+                            });
+                          }}
+                          disabled={createBlockMutation.isPending}
+                          data-testid="button-create-block"
+                        >
+                          {createBlockMutation.isPending ? "Creating..." : "Create Block"}
+                        </Button>
+                      </div>
+                    </DialogContent>
+                  </Dialog>
+                </div>
+              </div>
+              <div className="flex gap-4 mt-2 flex-wrap">
+                <div className="flex items-center gap-2 text-sm">
+                  <div className="h-3 w-3 rounded bg-chart-3"></div>
+                  <span className="text-muted-foreground">Available</span>
+                </div>
+                <div className="flex items-center gap-2 text-sm">
+                  <div className="h-3 w-3 rounded bg-accent opacity-60" style={{ backgroundImage: "repeating-linear-gradient(45deg, transparent, transparent 2px, rgba(0,0,0,0.3) 2px, rgba(0,0,0,0.3) 4px)" }}></div>
+                  <span className="text-muted-foreground">Soft Lock (Negotiating)</span>
+                </div>
+                <div className="flex items-center gap-2 text-sm">
+                  <div className="h-3 w-3 rounded bg-primary"></div>
+                  <span className="text-muted-foreground">Booked</span>
+                </div>
+                <div className="flex items-center gap-2 text-sm">
+                  <div className="h-3 w-3 rounded bg-destructive"></div>
+                  <span className="text-muted-foreground">PMS Blocked</span>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <div className="min-w-[900px]">
+                  <div className="grid grid-cols-[60px_repeat(14,1fr)] gap-1 mb-2">
+                    <div></div>
+                    {days.map((day, i) => (
+                      <div key={i} className="text-center text-xs text-muted-foreground">
+                        <div className="font-semibold">{format(day, "EEE")}</div>
+                        <div>{format(day, "MMM d")}</div>
+                      </div>
+                    ))}
                   </div>
-                  {days.map((day, dayIdx) => {
-                    const slot = getSlotStatus(day, hour);
-                    const isClickable = slot.status === "BOOKED" || slot.status === "SOFT_LOCK" || slot.status === "AVAILABLE";
-                    const slotStart = addHours(startOfDay(day), hour);
-                    const slotEnd = addHours(slotStart, 1);
+
+                  {hours.map((hour) => (
+                    <div key={hour} className="grid grid-cols-[60px_repeat(14,1fr)] gap-1 mb-1">
+                      <div className="text-xs text-muted-foreground text-right pr-2 pt-1">
+                        {hour}:00
+                      </div>
+                      {days.map((day, dayIdx) => {
+                        const slot = getSlotStatus(day, hour);
+                        const slotStart = addHours(startOfDay(day), hour);
+                        const slotEnd = addHours(slotStart, 1);
+                        return (
+                          <div
+                            key={dayIdx}
+                            onClick={() => {
+                              if (slot.status === "AVAILABLE") {
+                                setBookingSlotStart(slotStart);
+                                setBookingSlotEnd(slotEnd);
+                                setProspectName("");
+                                setProspectPhone("");
+                                setProspectEmail("");
+                                setBookingDialogOpen(true);
+                              } else if ((slot.status === "BOOKED" || slot.status === "SOFT_LOCK") && slot.slotId) {
+                                setSelectedSlotId(slot.slotId);
+                                setSelectedSoftLockId(slot.lockId);
+                                setSelectedProspectId(slot.prospectId);
+                                setAppointmentDialogOpen(true);
+                              }
+                            }}
+                            className={`h-8 rounded cursor-pointer transition-all flex items-center justify-center group relative ${
+                              slot.status === "AVAILABLE" ? "bg-chart-3/20 hover:bg-chart-3/40" :
+                              slot.status === "SOFT_LOCK" ? "bg-accent/40 hover:bg-accent/60" :
+                              slot.status === "BOOKED" ? "bg-primary/60 hover:bg-primary/80" :
+                              "bg-destructive/60"
+                            }`}
+                            style={slot.status === "SOFT_LOCK" ? {
+                              backgroundImage: "repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(0,0,0,0.15) 3px, rgba(0,0,0,0.15) 6px)"
+                            } : {}}
+                            data-testid={`slot-${format(day, "yyyy-MM-dd")}-${hour}`}
+                          >
+                            {slot.status === "SOFT_LOCK" && slot.expiresAt && (
+                              <SlotCountdown 
+                                expiresAt={slot.expiresAt} 
+                                onBreak={slot.lockId ? () => breakLockMutation.mutate(slot.lockId!) : undefined}
+                                testId={`button-break-slot-lock-${format(day, "yyyy-MM-dd")}-${hour}`}
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {calendarData?.negotiations && calendarData.negotiations.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Lock className="h-5 w-5" />
+                  Active Soft Locks
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  {calendarData.negotiations.map((nego) => {
+                    const expiresAt = new Date(nego.expiresAtUtc);
+                    const isExpired = expiresAt < new Date();
+
                     return (
                       <div
-                        key={dayIdx}
-                        onClick={() => {
-                          if (slot.status === "AVAILABLE") {
-                            setBookingSlotStart(slotStart);
-                            setBookingSlotEnd(slotEnd);
-                            setProspectName("");
-                            setProspectPhone("");
-                            setProspectEmail("");
-                            setBookingDialogOpen(true);
-                          } else if ((slot.status === "BOOKED" || slot.status === "SOFT_LOCK") && slot.slotId) {
-                            setSelectedSlotId(slot.slotId);
-                            setSelectedSoftLockId(slot.lockId);
-                            setSelectedProspectId(slot.prospectId);
-                            setAppointmentDialogOpen(true);
-                          }
-                        }}
-                        className={`h-8 rounded cursor-pointer transition-all flex items-center justify-center group relative ${
-                          slot.status === "AVAILABLE" ? "bg-chart-3/20 hover:bg-chart-3/40" :
-                          slot.status === "SOFT_LOCK" ? "bg-accent/40 hover:bg-accent/60" :
-                          slot.status === "BOOKED" ? "bg-primary/60 hover:bg-primary/80" :
-                          "bg-destructive/60"
+                        key={nego.id}
+                        className={`flex items-center justify-between p-3 rounded-lg border ${
+                          isExpired ? "border-muted opacity-50" : "border-accent/50 bg-accent/10"
                         }`}
-                        style={slot.status === "SOFT_LOCK" ? {
-                          backgroundImage: "repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(0,0,0,0.15) 3px, rgba(0,0,0,0.15) 6px)"
-                        } : {}}
-                        data-testid={`slot-${format(day, "yyyy-MM-dd")}-${hour}`}
+                        data-testid={`negotiation-${nego.id}`}
                       >
-                        {slot.status === "SOFT_LOCK" && slot.expiresAt && (
-                          <SlotCountdown 
-                            expiresAt={slot.expiresAt} 
-                            onBreak={slot.lockId ? () => breakLockMutation.mutate(slot.lockId!) : undefined}
-                            testId={`button-break-slot-lock-${format(day, "yyyy-MM-dd")}-${hour}`}
-                          />
-                        )}
+                        <div>
+                          <p className="font-medium">{nego.prospectId}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {format(new Date(nego.startTimeUtc), "MMM d, yyyy h:mm a")}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          {!isExpired && <CountdownBadge expiresAt={nego.expiresAtUtc} />}
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => breakLockMutation.mutate(nego.id)}
+                            disabled={breakLockMutation.isPending}
+                            data-testid={`button-break-lock-${nego.id}`}
+                          >
+                            <Unlock className="h-4 w-4 mr-1" />
+                            Break Lock
+                          </Button>
+                        </div>
                       </div>
                     );
                   })}
                 </div>
-              ))}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {calendarData?.negotiations && calendarData.negotiations.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Lock className="h-5 w-5" />
-              Active Soft Locks
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              {calendarData.negotiations.map((nego) => {
-                const expiresAt = new Date(nego.expiresAtUtc);
-                const isExpired = expiresAt < new Date();
-
-                return (
-                  <div
-                    key={nego.id}
-                    className={`flex items-center justify-between p-3 rounded-lg border ${
-                      isExpired ? "border-muted opacity-50" : "border-accent/50 bg-accent/10"
-                    }`}
-                    data-testid={`negotiation-${nego.id}`}
-                  >
-                    <div>
-                      <p className="font-medium">{nego.prospectId}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {format(new Date(nego.startTimeUtc), "MMM d, yyyy h:mm a")}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      {!isExpired && <CountdownBadge expiresAt={nego.expiresAtUtc} />}
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        onClick={() => breakLockMutation.mutate(nego.id)}
-                        disabled={breakLockMutation.isPending}
-                        data-testid={`button-break-lock-${nego.id}`}
-                      >
-                        <Unlock className="h-4 w-4 mr-1" />
-                        Break Lock
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+      </Tabs>
 
       <Dialog open={appointmentDialogOpen} onOpenChange={setAppointmentDialogOpen}>
         <DialogContent className="max-w-md">
