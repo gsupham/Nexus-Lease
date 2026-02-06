@@ -277,7 +277,7 @@ export default function PropertyDetail() {
       </div>
 
       <Tabs defaultValue="details" className="w-full">
-        <TabsList className="w-full justify-start mb-4">
+        <TabsList className="mb-4">
           <TabsTrigger value="details" className="flex items-center gap-2" data-testid="tab-property-detail">
             <FileText className="h-4 w-4" />
             Property Detail
