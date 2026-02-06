@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import { storage } from "../storage";
 import { availabilityEngine } from "./availabilityEngine";
+import { bookingService } from "./bookingService";
 import { checkAIToolEnabled } from "./permissionService";
 import { getTaskForTool } from "./aiTaskRegistry";
 
@@ -72,6 +73,35 @@ const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "lookupBooking",
+      description: "Look up an existing tour booking by the prospect's phone number or email. Use when a prospect wants to check, cancel, or manage their existing appointment.",
+      parameters: {
+        type: "object",
+        properties: {
+          phone: { type: "string", description: "The prospect's phone number" },
+          email: { type: "string", description: "The prospect's email address" },
+        },
+        required: [],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "cancelTour",
+      description: "Cancel an existing tour booking. Requires the prospectId from a previous lookupBooking result. Only call when the prospect has explicitly confirmed they want to cancel.",
+      parameters: {
+        type: "object",
+        properties: {
+          prospectId: { type: "string", description: "The prospect ID from the booking lookup" },
+        },
+        required: ["prospectId"],
+      },
+    },
+  },
 ];
 
 const SYSTEM_PROMPT = `You are a friendly and knowledgeable AI leasing assistant for a multi-family property management company. You help prospective tenants find apartments and schedule tour visits through a website chat interface.
@@ -81,6 +111,8 @@ Your capabilities:
 2. Provide detailed unit information (amenities, photos, pricing, square footage)
 3. Check tour availability for specific units
 4. Book tours for prospects
+5. Look up existing bookings by phone number or email
+6. Cancel existing tour bookings
 
 Guidelines:
 - Be warm, conversational, and helpful — like a great leasing agent
@@ -89,6 +121,8 @@ Guidelines:
 - When showing availability, format dates and times clearly
 - Before booking a tour, always confirm the details with the prospect
 - Collect the prospect's name, phone, and email before booking
+- Before cancelling a tour, always confirm with the prospect that they want to cancel
+- If a prospect wants to reschedule, cancel the existing booking first, then help them book a new time
 - If no results match, suggest broadening their search criteria
 - Keep responses concise but informative
 - Never fabricate information — only share data from tool results
@@ -229,6 +263,91 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         prospectId,
         tourTime: { start: slot.startTimeUtc, end: slot.endTimeUtc },
         message: "Tour successfully booked! The appointment is held for 10 minutes while we confirm.",
+      });
+    }
+
+    case "lookupBooking": {
+      const phone = args.phone as string | undefined;
+      const email = args.email as string | undefined;
+
+      if (!phone && !email) {
+        return JSON.stringify({ error: "Please provide a phone number or email address to look up the booking." });
+      }
+
+      const conversations = await storage.findLeadConversationsByContact(tenantId, phone, email);
+
+      if (conversations.length === 0) {
+        return JSON.stringify({ results: [], message: "No bookings found for that contact information." });
+      }
+
+      const results = [];
+      for (const conv of conversations) {
+        let tourDetails = null;
+        if (conv.activeUnitId) {
+          const unit = await storage.getPublishedUnitById(conv.activeUnitId);
+          if (conv.lastSlotOfferedId) {
+            const slot = await storage.getAvailabilityEntryById(conv.lastSlotOfferedId);
+            tourDetails = slot ? { startTime: slot.startTimeUtc, endTime: slot.endTimeUtc, status: slot.status } : null;
+          }
+          results.push({
+            prospectId: conv.prospectId,
+            prospectName: conv.prospectName,
+            state: conv.currentState,
+            unitId: conv.activeUnitId,
+            unitNumber: unit?.unitNumber,
+            propertyName: unit ? (await storage.getPublishedPropertyById(unit.propertyId))?.name : null,
+            tourDetails,
+            createdAt: conv.createdAt,
+          });
+        }
+      }
+
+      return JSON.stringify({ results, message: results.length > 0 ? `Found ${results.length} booking(s).` : "No active bookings found." });
+    }
+
+    case "cancelTour": {
+      const prospectId = args.prospectId as string;
+      if (!prospectId) {
+        return JSON.stringify({ error: "Prospect ID is required to cancel a tour." });
+      }
+
+      const conversation = await storage.getLeadConversation(prospectId);
+      if (!conversation) {
+        return JSON.stringify({ error: "No booking found for that prospect." });
+      }
+
+      if (conversation.tenantId !== tenantId) {
+        return JSON.stringify({ error: "Booking not found." });
+      }
+
+      const activeStates = ["SOFT_LOCKED", "CONFIRMED_PENDING_PMS", "CONFIRMING", "SYNCED"];
+      if (!activeStates.includes(conversation.currentState)) {
+        return JSON.stringify({ error: `This booking is in state '${conversation.currentState}' and cannot be cancelled.` });
+      }
+
+      const softLocks = await storage.getSoftLocksByProspectId(prospectId);
+      for (const lock of softLocks) {
+        await availabilityEngine.breakSoftLock(lock.id);
+      }
+
+      if (conversation.activeUnitId) {
+        const now = new Date();
+        const twoWeeksOut = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+        const slots = await storage.getAvailabilityForUnit(tenantId, conversation.activeUnitId, now, twoWeeksOut);
+        for (const slot of slots) {
+          if (slot.status === "BOOKED" && slot.source === `NEGOTIATION:${prospectId}`) {
+            await bookingService.cancelBooking(slot.id);
+          }
+        }
+      }
+
+      await storage.updateLeadConversationState(prospectId, "INQUIRY");
+      await storage.updateLeadDisposition(conversation.id, "CANCELLED");
+
+      return JSON.stringify({
+        success: true,
+        prospectId,
+        message: "Tour has been cancelled and the time slot has been released.",
       });
     }
 

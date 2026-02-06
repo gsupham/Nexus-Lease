@@ -45,6 +45,24 @@ export const aiTaskRegistry: Record<string, AITaskDefinition> = {
     actionRegistryKeys: ["CREATE_SOFT_LOCK"],
     disabledMessage: "I'm not able to book tours directly. Please contact our leasing office or use the scheduling form on the unit page.",
   },
+  LOOKUP_BOOKING: {
+    taskName: "LOOKUP_BOOKING",
+    displayName: "Lookup Booking",
+    description: "Look up an existing tour booking by prospect phone number or email",
+    category: "management",
+    defaultEnabled: true,
+    actionRegistryKeys: [],
+    disabledMessage: "I'm not able to look up bookings right now. Please contact our leasing office for help with your existing appointment.",
+  },
+  CANCEL_TOUR: {
+    taskName: "CANCEL_TOUR",
+    displayName: "Cancel Tours",
+    description: "Cancel an existing tour booking and release the time slot",
+    category: "scheduling",
+    defaultEnabled: true,
+    actionRegistryKeys: [],
+    disabledMessage: "I'm not able to cancel tours directly. Please contact our leasing office to cancel your appointment.",
+  },
 };
 
 const TOOL_TO_TASK_MAP: Record<string, string> = {
@@ -52,6 +70,8 @@ const TOOL_TO_TASK_MAP: Record<string, string> = {
   getUnitDetails: "GET_UNIT_DETAILS",
   checkAvailability: "CHECK_AVAILABILITY",
   bookTour: "BOOK_TOUR",
+  lookupBooking: "LOOKUP_BOOKING",
+  cancelTour: "CANCEL_TOUR",
 };
 
 export function getTaskForTool(toolName: string): AITaskDefinition | undefined {

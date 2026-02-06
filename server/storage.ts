@@ -14,7 +14,7 @@ import {
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
-import { eq, and, gte, lte, sql, desc, inArray } from "drizzle-orm";
+import { eq, and, or, gte, lte, sql, desc, inArray } from "drizzle-orm";
 
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL must be set");
@@ -100,6 +100,8 @@ export interface IStorage {
   getChatSession(id: string): Promise<ChatSession | undefined>;
   updateChatSession(id: string, updates: { messageHistory?: Array<{ role: string; content: string }>; conversationId?: string; prospectId?: string }): Promise<ChatSession | undefined>;
 
+  findLeadConversationsByContact(tenantId: string, phone?: string, email?: string): Promise<LeadConversation[]>;
+  
   getAIToolPermissions(tenantId: string): Promise<AIToolPermission[]>;
   getAIToolPermission(tenantId: string, taskName: string): Promise<AIToolPermission | undefined>;
   upsertAIToolPermission(tenantId: string, taskName: string, enabled: boolean): Promise<AIToolPermission>;
@@ -399,6 +401,22 @@ export class DbStorage implements IStorage {
       updateData.pmsSyncStatus = pmsSyncStatus;
     }
     await db.update(leadConversations).set(updateData).where(eq(leadConversations.prospectId, prospectId));
+  }
+
+  async findLeadConversationsByContact(tenantId: string, phone?: string, email?: string): Promise<LeadConversation[]> {
+    const conditions = [eq(leadConversations.tenantId, tenantId)];
+    const contactConditions = [];
+    if (phone) {
+      contactConditions.push(eq(leadConversations.prospectPhone, phone));
+    }
+    if (email) {
+      contactConditions.push(eq(leadConversations.prospectEmail, email));
+    }
+    if (contactConditions.length === 0) {
+      return [];
+    }
+    conditions.push(or(...contactConditions)!);
+    return await db.select().from(leadConversations).where(and(...conditions)).orderBy(desc(leadConversations.updatedAt));
   }
 
   async updateLeadDisposition(id: string, disposition: string): Promise<void> {
