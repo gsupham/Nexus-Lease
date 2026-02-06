@@ -89,8 +89,6 @@ interface TenantSettingsData {
   replyToEmail: string;
   websiteUrl: string;
   timezone: string;
-  businessHoursStart: string;
-  businessHoursEnd: string;
   softLockDurationMinutes: number;
   tourReminderHours: number;
   tourLeadTimeHours: number;
@@ -509,28 +507,6 @@ export default function AdminPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    <div>
-                      <label className="text-sm font-medium text-muted-foreground" htmlFor="businessHoursStart">Business Hours Start</label>
-                      <input
-                        id="businessHoursStart"
-                        type="time"
-                        value={settingsForm.businessHoursStart}
-                        onChange={e => updateField("businessHoursStart", e.target.value)}
-                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                        data-testid="input-business-hours-start"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium text-muted-foreground" htmlFor="businessHoursEnd">Business Hours End</label>
-                      <input
-                        id="businessHoursEnd"
-                        type="time"
-                        value={settingsForm.businessHoursEnd}
-                        onChange={e => updateField("businessHoursEnd", e.target.value)}
-                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                        data-testid="input-business-hours-end"
-                      />
-                    </div>
                     <div>
                       <label className="text-sm font-medium text-muted-foreground" htmlFor="softLockDurationMinutes">Soft Lock Duration (minutes)</label>
                       <input

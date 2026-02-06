@@ -22,8 +22,6 @@ export interface TenantSettings {
   replyToEmail?: string;
   websiteUrl?: string;
   timezone?: string;
-  businessHoursStart?: string;
-  businessHoursEnd?: string;
   softLockDurationMinutes?: number;
   tourReminderHours?: number;
   tourLeadTimeHours?: number;
@@ -37,8 +35,6 @@ export const DEFAULT_TENANT_SETTINGS: TenantSettings = {
   replyToEmail: "",
   websiteUrl: "",
   timezone: "America/New_York",
-  businessHoursStart: "09:00",
-  businessHoursEnd: "18:00",
   softLockDurationMinutes: 10,
   tourReminderHours: 24,
   tourLeadTimeHours: 2,

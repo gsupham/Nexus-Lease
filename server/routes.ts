@@ -632,8 +632,6 @@ export async function registerRoutes(
       replyToEmail: z.string().optional(),
       websiteUrl: z.string().optional(),
       timezone: z.string().optional(),
-      businessHoursStart: z.string().optional(),
-      businessHoursEnd: z.string().optional(),
       softLockDurationMinutes: z.number().min(1).max(60).optional(),
       tourReminderHours: z.number().min(0).max(72).optional(),
       tourLeadTimeHours: z.number().min(0).max(48).optional(),
