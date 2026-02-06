@@ -54,6 +54,29 @@ export async function registerRoutes(
     sendSuccess(res, { message: "Mock data seeded successfully" });
   }));
 
+  app.get("/api/tenant/template", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const tenant = await storage.getTenant(tenantId);
+    if (!tenant) {
+      return sendNotFound(res, "Tenant");
+    }
+    sendSuccess(res, { template: tenant.publicTemplate });
+  }));
+
+  app.patch("/api/tenant/template", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const schema = z.object({ template: z.enum(["modern", "classic", "minimal"]) });
+    const validation = validateBody(schema, req.body);
+    if (!validation.success) {
+      return sendValidationError(res, validation.errors);
+    }
+    const tenant = await storage.updateTenantTemplate(tenantId, validation.data.template);
+    if (!tenant) {
+      return sendNotFound(res, "Tenant");
+    }
+    sendSuccess(res, { template: tenant.publicTemplate });
+  }));
+
   app.get("/api/properties", requireTenant, asyncHandler(async (req, res) => {
     const tenantId = getTenantId(req);
     const properties = await storage.getPropertyWithVacancyCounts(tenantId);

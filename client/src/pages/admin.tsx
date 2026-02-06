@@ -1,10 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
 import { useState } from "react";
-import { Activity, Database, CheckCircle, AlertTriangle, XCircle, Clock, TrendingUp, Users, Lock, Calendar } from "lucide-react";
+import { Activity, Database, CheckCircle, AlertTriangle, XCircle, Clock, TrendingUp, Users, Lock, Calendar, Palette, ExternalLink } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import { toast } from "sonner";
 
 interface HealthStatus {
   status: "healthy" | "degraded" | "unhealthy";
@@ -100,8 +102,45 @@ function formatUptime(seconds: number): string {
   return `${mins}m`;
 }
 
+const TEMPLATE_OPTIONS = [
+  { value: "modern", label: "Modern", description: "Bold gradients, card-based layout, vibrant colors" },
+  { value: "classic", label: "Classic", description: "Elegant serif typography, sophisticated stone tones" },
+  { value: "minimal", label: "Minimal", description: "Clean lines, sparse layout, typographic focus" },
+];
+
 export default function AdminPage() {
   const [actionFilter, setActionFilter] = useState<string>("all");
+  const queryClient = useQueryClient();
+
+  const { data: templateData } = useQuery<{ template: string }>({
+    queryKey: ["tenant-template"],
+    queryFn: async () => {
+      const res = await fetch("/api/tenant/template");
+      if (!res.ok) return { template: "modern" };
+      const data = await res.json();
+      return data.data || data;
+    },
+  });
+
+  const templateMutation = useMutation({
+    mutationFn: async (template: string) => {
+      const res = await fetch("/api/tenant/template", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ template }),
+      });
+      if (!res.ok) throw new Error("Failed to update template");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["tenant-template"] });
+      queryClient.invalidateQueries({ queryKey: ["public-site-config"] });
+      toast.success("Public site template updated");
+    },
+    onError: () => {
+      toast.error("Failed to update template");
+    },
+  });
 
   const { data: health, isLoading: healthLoading } = useQuery<HealthStatus>({
     queryKey: ["health"],
@@ -163,6 +202,43 @@ export default function AdminPage() {
           </Badge>
         )}
       </div>
+
+      <Card data-testid="card-template-picker">
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="text-sm font-medium">Public Site Template</CardTitle>
+          <Palette className="h-4 w-4 text-muted-foreground" />
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-col sm:flex-row gap-4">
+            <div className="grid grid-cols-3 gap-3 flex-1">
+              {TEMPLATE_OPTIONS.map(opt => (
+                <button
+                  key={opt.value}
+                  onClick={() => templateMutation.mutate(opt.value)}
+                  disabled={templateMutation.isPending}
+                  className={`p-3 rounded-lg border-2 text-left transition-all ${
+                    templateData?.template === opt.value
+                      ? "border-primary bg-primary/5"
+                      : "border-muted hover:border-primary/50"
+                  }`}
+                  data-testid={`button-template-${opt.value}`}
+                >
+                  <div className="font-medium text-sm">{opt.label}</div>
+                  <div className="text-xs text-muted-foreground mt-1">{opt.description}</div>
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center">
+              <a href="/p" target="_blank" rel="noopener noreferrer">
+                <Button variant="outline" size="sm" data-testid="button-preview-public-site">
+                  <ExternalLink className="h-4 w-4 mr-1" />
+                  Preview
+                </Button>
+              </a>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card data-testid="card-uptime">

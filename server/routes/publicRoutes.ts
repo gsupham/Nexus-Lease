@@ -7,6 +7,18 @@ import { availabilityEngine } from "../services/availabilityEngine";
 
 const router = Router();
 
+router.get("/site-config", asyncHandler(async (req: Request, res: Response) => {
+  const tenantId = (req.query.tenantId as string) || DEFAULT_TENANT_ID;
+  const tenant = await storage.getTenant(tenantId);
+  if (!tenant) {
+    return sendNotFound(res, "Tenant");
+  }
+  sendSuccess(res, {
+    template: tenant.publicTemplate,
+    tenantName: tenant.name,
+  });
+}));
+
 router.get("/properties", asyncHandler(async (req: Request, res: Response) => {
   const tenantId = (req.query.tenantId as string) || DEFAULT_TENANT_ID;
   const properties = await storage.getPublishedProperties(tenantId);

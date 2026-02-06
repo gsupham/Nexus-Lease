@@ -94,12 +94,26 @@ Dashboard → Leads → Calendar → Properties → Agents (collapsible sidebar)
 - **Unit Detail** (`/p/:propertyId/units/:unitId`): Full unit details, amenities, floor plan, and "Schedule a Tour" dialog
 - **Tour Scheduling Flow**: Prospect selects time slot → enters contact info → creates soft lock (10-min TTL) + lead conversation in SOFT_LOCKED state
 - **Public API Endpoints**:
+  - `GET /api/public/site-config` - Returns tenant template name and tenant name
   - `GET /api/public/properties` - Published properties with vacancy counts
   - `GET /api/public/properties/:id` - Property detail with published units
   - `GET /api/public/units/:id` - Unit detail with property info
   - `GET /api/public/units/:id/availability` - Available time slots (14-day window)
   - `POST /api/public/units/:id/book-tour` - Self-service tour booking (creates soft lock)
 - **Publishing**: Properties and units have `isPublished` flag; toggled via admin PATCH endpoints
+
+### Template System
+- **Tenant-level templates**: `publicTemplate` column on tenants table (default: 'modern')
+- **Available templates**: modern (default), classic (serif/elegant), minimal (clean/sparse)
+- **Template Registry**: `client/src/pages/public/template-registry.ts` maps template names to lazy-loaded component sets
+- **Wrapper Components**: `client/src/pages/public/public-wrapper.tsx` fetches site-config and renders the correct template
+- **Template Files**:
+  - Modern: `client/src/pages/public/property-list.tsx`, `property-page.tsx`, `unit-page.tsx`
+  - Classic: `client/src/pages/public/templates/classic/`
+  - Minimal: `client/src/pages/public/templates/minimal/`
+- **Admin Template Picker**: Card on `/admin` page with 3-option selector and preview link
+- **Admin API**: `GET /api/tenant/template`, `PATCH /api/tenant/template` (requires auth)
+- **Adding new templates**: Create 3 components (PropertyList, PropertyPage, UnitPage), add to template-registry.ts, update PATCH endpoint enum
 
 ## External Dependencies
 

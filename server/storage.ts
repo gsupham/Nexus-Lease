@@ -7,7 +7,8 @@ import {
   type LeadConversation, type InsertLeadConversation,
   type Message, type InsertMessage,
   type ActionLog, type InsertActionLog,
-  properties, units, agents, availabilityCache, softLocks, leadConversations, messages, actionLogs
+  type Tenant,
+  properties, units, agents, availabilityCache, softLocks, leadConversations, messages, actionLogs, tenants
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
@@ -24,6 +25,9 @@ const pool = new pg.Pool({
 export const db = drizzle(pool);
 
 export interface IStorage {
+  getTenant(tenantId: string): Promise<Tenant | undefined>;
+  updateTenantTemplate(tenantId: string, template: string): Promise<Tenant | undefined>;
+
   createProperty(property: InsertProperty): Promise<Property>;
   getProperties(tenantId: string): Promise<Property[]>;
   getProperty(tenantId: string, id: string): Promise<Property | undefined>;
@@ -116,6 +120,16 @@ export interface IStorage {
 }
 
 export class DbStorage implements IStorage {
+  async getTenant(tenantId: string): Promise<Tenant | undefined> {
+    const [result] = await db.select().from(tenants).where(eq(tenants.id, tenantId));
+    return result;
+  }
+
+  async updateTenantTemplate(tenantId: string, template: string): Promise<Tenant | undefined> {
+    const [result] = await db.update(tenants).set({ publicTemplate: template, updatedAt: new Date() }).where(eq(tenants.id, tenantId)).returning();
+    return result;
+  }
+
   async createProperty(property: InsertProperty): Promise<Property> {
     const [result] = await db.insert(properties).values(property).returning();
     return result;

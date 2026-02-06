@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Building2, MapPin, Home, ChevronRight, Search, SlidersHorizontal } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { useSiteConfig } from "./public-wrapper";
 
 interface PublicProperty {
   id: string;
@@ -27,6 +28,7 @@ function extractCity(address: string): string {
 }
 
 export default function PublicPropertyList() {
+  const { tenantName } = useSiteConfig();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCity, setSelectedCity] = useState<string | null>(null);
 
@@ -68,7 +70,7 @@ export default function PublicPropertyList() {
                 <Building2 className="h-6 w-6 text-primary-foreground" />
               </div>
               <div>
-                <h1 className="text-2xl font-bold tracking-tight" data-testid="text-company-name">Nexus Properties</h1>
+                <h1 className="text-2xl font-bold tracking-tight" data-testid="text-company-name">{tenantName}</h1>
                 <p className="text-muted-foreground text-sm">Find your perfect home</p>
               </div>
             </div>
