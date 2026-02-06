@@ -78,6 +78,11 @@ shared/          # Shared TypeScript types and schema
 ### Navigation Structure
 Dashboard → Leads → Calendar → Properties → Agents (collapsible sidebar)
 
+### Calendar Architecture
+- **Property-level calendar**: Composite view showing all unit calendars layered together. Uses `GET /api/calendar/property/:propertyId` endpoint. Features unit filter sidebar with color-coded checkboxes (like Google Calendar "add calendar"). Supports Show All/Hide All toggle. Each unit gets a distinct color from a 10-color palette.
+- **Unit-level calendar**: Single-unit view locked to the page's unit with no selector. Uses `GET /api/calendar/:unitId` endpoint.
+- Both share the same 14-day x 10-hour grid layout with slot click interactions for booking/appointment details.
+
 ## External Dependencies
 
 ### Database

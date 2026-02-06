@@ -177,6 +177,38 @@ export async function registerRoutes(
     sendSuccess(res, locks);
   }));
 
+  app.get("/api/calendar/property/:propertyId", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const { propertyId } = req.params;
+    const startTime = req.query.startTime ? new Date(req.query.startTime as string) : new Date();
+    const endTime = req.query.endTime ? new Date(req.query.endTime as string) : new Date(startTime.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+    await availabilityEngine.expireSoftLocks();
+
+    const availability = await storage.getAvailabilityForProperty(tenantId, propertyId, startTime, endTime);
+    const allSoftLocks = await storage.getSoftLocks(tenantId);
+    const now = new Date();
+    const activeSoftLocks = allSoftLocks.filter(lock => new Date(lock.expiresAt) > now);
+
+    const negotiations = activeSoftLocks
+      .map(lock => {
+        const slot = availability.find(a => a.id === lock.slotId);
+        if (!slot) return null;
+        return {
+          id: lock.id,
+          slotId: lock.slotId,
+          prospectId: lock.prospectId,
+          unitId: slot.unitId,
+          startTimeUtc: slot.startTimeUtc.toISOString(),
+          expiresAtUtc: lock.expiresAt.toISOString(),
+          status: "SOFT_LOCK",
+        };
+      })
+      .filter(Boolean);
+
+    sendSuccess(res, { availability, negotiations });
+  }));
+
   app.get("/api/calendar/:unitId", requireTenant, asyncHandler(async (req, res) => {
     const tenantId = getTenantId(req);
     const { unitId } = req.params;
