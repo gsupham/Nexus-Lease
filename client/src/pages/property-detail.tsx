@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ArrowLeft, Calendar, ChevronRight, Home, Users, MapPin, Clock, User, Phone, Image, X, Plus, ExternalLink, FileText, Save } from "lucide-react";
 import { format } from "date-fns";
 import { ObjectUploader } from "@/components/ObjectUploader";
@@ -202,317 +203,353 @@ export default function PropertyDetail() {
 
   return (
     <div className="p-8">
-      <div className="mb-6">
-        <Link href="/properties">
-          <Button variant="ghost" size="sm" className="mb-4" data-testid="button-back">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Properties
+      <Link href="/properties">
+        <Button variant="ghost" size="sm" className="mb-4" data-testid="button-back">
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Back to Properties
+        </Button>
+      </Link>
+
+      <div className="flex items-center justify-between mb-4">
+        <h1 className="text-3xl font-bold" data-testid="text-property-name">{property.name}</h1>
+        <a href={`/p/${property.id}`} target="_blank" rel="noopener noreferrer">
+          <Button variant="outline" size="sm" data-testid="button-view-public">
+            <ExternalLink className="h-4 w-4 mr-2" />
+            View Public Page
           </Button>
-        </Link>
-
-        <div className="flex items-center justify-between mb-4">
-          <h1 className="text-3xl font-bold" data-testid="text-property-name">{property.name}</h1>
-          <a href={`/p/${property.id}`} target="_blank" rel="noopener noreferrer">
-            <Button variant="outline" size="sm" data-testid="button-view-public">
-              <ExternalLink className="h-4 w-4 mr-2" />
-              View Public Page
-            </Button>
-          </a>
-        </div>
-        
-        <Card className="mb-6">
-          <CardContent className="pt-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="flex items-start gap-3" data-testid="property-address">
-                <MapPin className="h-5 w-5 text-primary mt-0.5 shrink-0" />
-                <div>
-                  <p className="text-sm text-muted-foreground">Address</p>
-                  <p className="font-medium">{property.address}</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3" data-testid="property-timezone">
-                <Clock className="h-5 w-5 text-primary mt-0.5 shrink-0" />
-                <div>
-                  <p className="text-sm text-muted-foreground">Timezone</p>
-                  <p className="font-medium">{property.timezone.replace("America/", "").replace("_", " ")}</p>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="mb-6">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <CardTitle className="flex items-center gap-2 text-lg">
-                <FileText className="h-5 w-5" />
-                Public Listing Content
-              </CardTitle>
-              <Button
-                size="sm"
-                onClick={handleSaveDetails}
-                disabled={updateDetailsMutation.isPending}
-                data-testid="button-save-details"
-              >
-                <Save className="h-4 w-4 mr-1" />
-                {updateDetailsMutation.isPending ? "Saving..." : "Save"}
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <Label htmlFor="headline">Headline</Label>
-              <Input
-                id="headline"
-                placeholder="Eye-catching headline for this property"
-                value={headline}
-                onChange={(e) => setHeadline(e.target.value)}
-                data-testid="input-headline"
-              />
-              <p className="text-xs text-muted-foreground mt-1">A short, attention-grabbing headline shown on the public listing</p>
-            </div>
-            <div>
-              <Label htmlFor="description">Description</Label>
-              <Textarea
-                id="description"
-                placeholder="Describe the property, its features, neighborhood, and what makes it special..."
-                value={publicDescription}
-                onChange={(e) => setPublicDescription(e.target.value)}
-                rows={4}
-                data-testid="input-description"
-              />
-              <p className="text-xs text-muted-foreground mt-1">Detailed description shown on the public property page</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="mb-6">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <CardTitle className="flex items-center gap-2 text-lg">
-                <Image className="h-5 w-5" />
-                Property Photos
-              </CardTitle>
-              <ObjectUploader
-                maxNumberOfFiles={10}
-                maxFileSize={10485760}
-                onGetUploadParameters={async (file) => {
-                  const res = await fetch("/api/uploads/request-url", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      name: file.name,
-                      size: file.size,
-                      contentType: file.type,
-                    }),
-                  });
-                  const { uploadURL, objectPath } = await res.json();
-                  file.meta = { ...file.meta, objectPath };
-                  return {
-                    method: "PUT" as const,
-                    url: uploadURL,
-                    headers: { "Content-Type": file.type || "application/octet-stream" },
-                  };
-                }}
-                onComplete={handlePhotoUploadComplete}
-                buttonClassName="h-8"
-              >
-                <Plus className="h-4 w-4 mr-1" />
-                Add Photos
-              </ObjectUploader>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {property.photos && property.photos.length > 0 ? (
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                {property.photos.map((photo, index) => (
-                  <div key={index} className="relative group aspect-video bg-muted rounded-lg overflow-hidden">
-                    <img
-                      src={photo.startsWith("/objects/") ? photo : photo}
-                      alt={`Property photo ${index + 1}`}
-                      className="w-full h-full object-cover"
-                    />
-                    <button
-                      onClick={() => handleRemovePhoto(photo)}
-                      className="absolute top-2 right-2 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
-                      data-testid={`button-remove-photo-${index}`}
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-8 text-muted-foreground">
-                <Image className="h-12 w-12 mx-auto mb-2 opacity-30" />
-                <p>No photos uploaded yet</p>
-                <p className="text-sm">Add photos to showcase this property on the public page</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        </a>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+      <Card className="mb-4">
+        <CardContent className="pt-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="flex items-start gap-3" data-testid="property-address">
+              <MapPin className="h-5 w-5 text-primary mt-0.5 shrink-0" />
+              <div>
+                <p className="text-sm text-muted-foreground">Address</p>
+                <p className="font-medium">{property.address}</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3" data-testid="property-timezone">
+              <Clock className="h-5 w-5 text-primary mt-0.5 shrink-0" />
+              <div>
+                <p className="text-sm text-muted-foreground">Timezone</p>
+                <p className="font-medium">{property.timezone.replace("America/", "").replace("_", " ")}</p>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
         <Card className="border-chart-3/30">
-          <CardContent className="pt-6">
+          <CardContent className="py-4">
             <div className="text-center">
-              <p className="text-3xl font-bold text-chart-3">{vacantUnits.length}</p>
-              <p className="text-sm text-muted-foreground">Vacant</p>
+              <p className="text-2xl font-bold text-chart-3">{vacantUnits.length}</p>
+              <p className="text-xs text-muted-foreground">Vacant</p>
             </div>
           </CardContent>
         </Card>
         <Card className="border-primary/30">
-          <CardContent className="pt-6">
+          <CardContent className="py-4">
             <div className="text-center">
-              <p className="text-3xl font-bold text-primary">{occupiedUnits.length}</p>
-              <p className="text-sm text-muted-foreground">Occupied</p>
+              <p className="text-2xl font-bold text-primary">{occupiedUnits.length}</p>
+              <p className="text-xs text-muted-foreground">Occupied</p>
             </div>
           </CardContent>
         </Card>
         <Card className="border-chart-4/30">
-          <CardContent className="pt-6">
+          <CardContent className="py-4">
             <div className="text-center">
-              <p className="text-3xl font-bold text-chart-4">{noticeUnits.length}</p>
-              <p className="text-sm text-muted-foreground">Notice</p>
+              <p className="text-2xl font-bold text-chart-4">{noticeUnits.length}</p>
+              <p className="text-xs text-muted-foreground">Notice</p>
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6">
+          <CardContent className="py-4">
             <div className="text-center">
-              <p className="text-3xl font-bold">{agents?.length || 0}</p>
-              <p className="text-sm text-muted-foreground">Agents</p>
+              <p className="text-2xl font-bold">{agents?.length || 0}</p>
+              <p className="text-xs text-muted-foreground">Agents</p>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {agents && agents.length > 0 && (
-        <div className="mb-8">
-          <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
-            <Users className="h-5 w-5" />
-            Leasing Agents
-          </h2>
-          <div className="flex gap-2 flex-wrap">
-            {agents.map(agent => (
-              <Badge key={agent.id} variant="secondary" className="text-sm py-1 px-3">
-                {agent.name}
-              </Badge>
-            ))}
-          </div>
-        </div>
-      )}
+      <Tabs defaultValue="details" className="w-full">
+        <TabsList className="w-full justify-start mb-4">
+          <TabsTrigger value="details" className="flex items-center gap-2" data-testid="tab-property-detail">
+            <FileText className="h-4 w-4" />
+            Property Detail
+          </TabsTrigger>
+          <TabsTrigger value="units" className="flex items-center gap-2" data-testid="tab-units">
+            <Home className="h-4 w-4" />
+            Units
+          </TabsTrigger>
+          <TabsTrigger value="calendar" className="flex items-center gap-2" data-testid="tab-calendar">
+            <Calendar className="h-4 w-4" />
+            Calendar
+          </TabsTrigger>
+        </TabsList>
 
-      <div className="mb-8">
-        <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
-          <Calendar className="h-5 w-5" />
-          Upcoming Appointments
-        </h2>
-        {upcomingAppointments.length === 0 ? (
+        <TabsContent value="details" className="space-y-6">
           <Card>
-            <CardContent className="py-8 text-center text-muted-foreground">
-              No upcoming appointments scheduled.
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <FileText className="h-5 w-5" />
+                  Public Listing Content
+                </CardTitle>
+                <Button
+                  size="sm"
+                  onClick={handleSaveDetails}
+                  disabled={updateDetailsMutation.isPending}
+                  data-testid="button-save-details"
+                >
+                  <Save className="h-4 w-4 mr-1" />
+                  {updateDetailsMutation.isPending ? "Saving..." : "Save"}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div>
+                <Label htmlFor="headline">Headline</Label>
+                <Input
+                  id="headline"
+                  placeholder="Eye-catching headline for this property"
+                  value={headline}
+                  onChange={(e) => setHeadline(e.target.value)}
+                  data-testid="input-headline"
+                />
+                <p className="text-xs text-muted-foreground mt-1">A short, attention-grabbing headline shown on the public listing</p>
+              </div>
+              <div>
+                <Label htmlFor="description">Description</Label>
+                <Textarea
+                  id="description"
+                  placeholder="Describe the property, its features, neighborhood, and what makes it special..."
+                  value={publicDescription}
+                  onChange={(e) => setPublicDescription(e.target.value)}
+                  rows={4}
+                  data-testid="input-description"
+                />
+                <p className="text-xs text-muted-foreground mt-1">Detailed description shown on the public property page</p>
+              </div>
             </CardContent>
           </Card>
-        ) : (
-          <div className="space-y-3">
-            {upcomingAppointments.map(appt => (
-              <Link key={appt.id} href={`/units/${appt.unitId}`}>
-                <Card className="hover:border-primary/40 transition-all cursor-pointer" data-testid={`appointment-${appt.id}`}>
-                  <CardContent className="py-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-4">
-                        <div className="text-center min-w-[60px]">
-                          <p className="text-xs text-muted-foreground">{format(new Date(appt.startTimeUtc), "EEE")}</p>
-                          <p className="text-lg font-bold">{format(new Date(appt.startTimeUtc), "d")}</p>
-                          <p className="text-xs text-muted-foreground">{format(new Date(appt.startTimeUtc), "MMM")}</p>
-                        </div>
-                        <div className="border-l pl-4">
-                          <p className="font-semibold">Unit {appt.unitNumber}</p>
-                          <p className="text-sm text-muted-foreground">
-                            {format(new Date(appt.startTimeUtc), "h:mm a")} - {format(new Date(appt.endTimeUtc), "h:mm a")}
-                          </p>
-                          {appt.prospectName && (
-                            <div className="flex items-center gap-4 mt-1">
-                              <span className="text-sm flex items-center gap-1">
-                                <User className="h-3 w-3 text-muted-foreground" />
-                                {appt.prospectName}
-                              </span>
-                              {appt.prospectPhone && (
-                                <span className="text-sm flex items-center gap-1 text-muted-foreground">
-                                  <Phone className="h-3 w-3" />
-                                  {appt.prospectPhone}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Badge variant={appt.status === "BOOKED" ? "default" : "secondary"}>
-                          {appt.status === "BOOKED" ? "Confirmed" : "Negotiating"}
-                        </Badge>
-                        {appt.agentName && (
-                          <Badge variant="outline">{appt.agentName}</Badge>
-                        )}
-                        <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
 
-      <div>
-        <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
-          <Home className="h-5 w-5" />
-          Units
-        </h2>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {units?.map(unit => (
-            <Link key={unit.id} href={`/units/${unit.id}`}>
-              <Card 
-                className="hover:border-primary/40 transition-all cursor-pointer group"
-                data-testid={`card-unit-${unit.id}`}
-              >
-                <CardContent className="pt-4 pb-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className={`h-3 w-3 rounded-full ${
-                        unit.status === "Vacant" ? "bg-chart-3" :
-                        unit.status === "Occupied" ? "bg-primary" :
-                        "bg-chart-4"
-                      }`} />
-                      <div>
-                        <p className="font-semibold group-hover:text-primary transition-colors">
-                          Unit {unit.unitNumber}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          {unit.currentRent ? `$${unit.currentRent}/mo` : "—"}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge 
-                        variant={unit.status === "Vacant" ? "default" : "secondary"}
-                        className={unit.status === "Vacant" ? "bg-chart-3 hover:bg-chart-3" : ""}
+          <Card>
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Image className="h-5 w-5" />
+                  Property Photos
+                </CardTitle>
+                <ObjectUploader
+                  maxNumberOfFiles={10}
+                  maxFileSize={10485760}
+                  onGetUploadParameters={async (file) => {
+                    const res = await fetch("/api/uploads/request-url", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        name: file.name,
+                        size: file.size,
+                        contentType: file.type,
+                      }),
+                    });
+                    const { uploadURL, objectPath } = await res.json();
+                    file.meta = { ...file.meta, objectPath };
+                    return {
+                      method: "PUT" as const,
+                      url: uploadURL,
+                      headers: { "Content-Type": file.type || "application/octet-stream" },
+                    };
+                  }}
+                  onComplete={handlePhotoUploadComplete}
+                  buttonClassName="h-8"
+                >
+                  <Plus className="h-4 w-4 mr-1" />
+                  Add Photos
+                </ObjectUploader>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {property.photos && property.photos.length > 0 ? (
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  {property.photos.map((photo, index) => (
+                    <div key={index} className="relative group aspect-video bg-muted rounded-lg overflow-hidden">
+                      <img
+                        src={photo.startsWith("/objects/") ? photo : photo}
+                        alt={`Property photo ${index + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        onClick={() => handleRemovePhoto(photo)}
+                        className="absolute top-2 right-2 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                        data-testid={`button-remove-photo-${index}`}
                       >
-                        {unit.status}
-                      </Badge>
-                      <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary" />
+                        <X className="h-4 w-4" />
+                      </button>
                     </div>
-                  </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8 text-muted-foreground">
+                  <Image className="h-12 w-12 mx-auto mb-2 opacity-30" />
+                  <p>No photos uploaded yet</p>
+                  <p className="text-sm">Add photos to showcase this property on the public page</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="units" className="space-y-6">
+          <div>
+            <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+              <Home className="h-5 w-5" />
+              Units
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {units?.map(unit => (
+                <Link key={unit.id} href={`/units/${unit.id}`}>
+                  <Card
+                    className="hover:border-primary/40 transition-all cursor-pointer group"
+                    data-testid={`card-unit-${unit.id}`}
+                  >
+                    <CardContent className="pt-4 pb-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className={`h-3 w-3 rounded-full ${
+                            unit.status === "Vacant" ? "bg-chart-3" :
+                            unit.status === "Occupied" ? "bg-primary" :
+                            "bg-chart-4"
+                          }`} />
+                          <div>
+                            <p className="font-semibold group-hover:text-primary transition-colors">
+                              Unit {unit.unitNumber}
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                              {unit.currentRent ? `$${unit.currentRent}/mo` : "—"}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant={unit.status === "Vacant" ? "default" : "secondary"}
+                            className={unit.status === "Vacant" ? "bg-chart-3 hover:bg-chart-3" : ""}
+                          >
+                            {unit.status}
+                          </Badge>
+                          <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary" />
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </Link>
+              ))}
+            </div>
+          </div>
+
+          {agents && agents.length > 0 && (
+            <div>
+              <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+                <Users className="h-5 w-5" />
+                Leasing Agents
+              </h2>
+              <div className="flex gap-2 flex-wrap">
+                {agents.map(agent => (
+                  <Badge key={agent.id} variant="secondary" className="text-sm py-1 px-3">
+                    {agent.name}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="calendar" className="space-y-6">
+          {agents && agents.length > 0 && (
+            <div>
+              <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+                <Users className="h-5 w-5" />
+                Leasing Agents
+              </h2>
+              <div className="flex gap-2 flex-wrap">
+                {agents.map(agent => (
+                  <Badge key={agent.id} variant="secondary" className="text-sm py-1 px-3">
+                    {agent.name}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+              <Calendar className="h-5 w-5" />
+              Upcoming Appointments
+            </h2>
+            {upcomingAppointments.length === 0 ? (
+              <Card>
+                <CardContent className="py-8 text-center text-muted-foreground">
+                  No upcoming appointments scheduled.
                 </CardContent>
               </Card>
-            </Link>
-          ))}
-        </div>
-      </div>
+            ) : (
+              <div className="space-y-3">
+                {upcomingAppointments.map(appt => (
+                  <Link key={appt.id} href={`/units/${appt.unitId}`}>
+                    <Card className="hover:border-primary/40 transition-all cursor-pointer" data-testid={`appointment-${appt.id}`}>
+                      <CardContent className="py-4">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-4">
+                            <div className="text-center min-w-[60px]">
+                              <p className="text-xs text-muted-foreground">{format(new Date(appt.startTimeUtc), "EEE")}</p>
+                              <p className="text-lg font-bold">{format(new Date(appt.startTimeUtc), "d")}</p>
+                              <p className="text-xs text-muted-foreground">{format(new Date(appt.startTimeUtc), "MMM")}</p>
+                            </div>
+                            <div className="border-l pl-4">
+                              <p className="font-semibold">Unit {appt.unitNumber}</p>
+                              <p className="text-sm text-muted-foreground">
+                                {format(new Date(appt.startTimeUtc), "h:mm a")} - {format(new Date(appt.endTimeUtc), "h:mm a")}
+                              </p>
+                              {appt.prospectName && (
+                                <div className="flex items-center gap-4 mt-1">
+                                  <span className="text-sm flex items-center gap-1">
+                                    <User className="h-3 w-3 text-muted-foreground" />
+                                    {appt.prospectName}
+                                  </span>
+                                  {appt.prospectPhone && (
+                                    <span className="text-sm flex items-center gap-1 text-muted-foreground">
+                                      <Phone className="h-3 w-3" />
+                                      {appt.prospectPhone}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Badge variant={appt.status === "BOOKED" ? "default" : "secondary"}>
+                              {appt.status === "BOOKED" ? "Confirmed" : "Negotiating"}
+                            </Badge>
+                            {appt.agentName && (
+                              <Badge variant="outline">{appt.agentName}</Badge>
+                            )}
+                            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
