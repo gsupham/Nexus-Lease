@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
-import { Building2, Calendar, LayoutDashboard, Settings, Zap, Users, PanelLeft, MessageSquare, Info, Activity, LogOut, User } from "lucide-react";
+import { Building2, Calendar, LayoutDashboard, Settings, Zap, Users, PanelLeft, MessageSquare, Info, Activity, LogOut, User, ExternalLink } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import {
   Sidebar,
@@ -76,6 +76,22 @@ export function Layout({ children }: LayoutProps) {
                     </SidebarMenuItem>
                   );
                 })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+
+          <SidebarGroup>
+            <SidebarGroupLabel>Public</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild tooltip="View Public Site">
+                    <a href="/p" target="_blank" rel="noopener noreferrer" data-testid="nav-public-site">
+                      <ExternalLink className="h-4 w-4" />
+                      <span>View Public Site</span>
+                    </a>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
