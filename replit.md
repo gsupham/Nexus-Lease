@@ -11,6 +11,7 @@ Nexus-Lease is an AI-driven scheduling data bus for multi-family real estate, de
 - **Unit Pages Simplified**: Public unit pages no longer have booking forms. Instead, a "Schedule a Tour" button opens the AI chat widget. Tours are always booked through the chatbot.
 - **Calendar Updated**: Admin calendar now uses property-level API (`/api/calendar/property/:propertyId`). Manual booking sends `propertyId` instead of `unitId`.
 - **Schema Changes**: `availability_cache` has `propertyId` and `agentId` columns (unitId now nullable). `lead_conversations` has `activePropertyId`, `preferredBedrooms`, `preferredBudget`, `tourStartTime`, `tourEndTime`.
+- **Landing Page**: Marketing page at `/landing` to promote the platform to landlords. Includes Contact Sales modal with form (saves to `contact_submissions` table). Login button links to `/login`. Unauthenticated users redirected to `/landing`.
 
 ## User Preferences
 Preferred communication style: Simple, everyday language.
