@@ -29,6 +29,12 @@ export function ChatWidget() {
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    const handler = () => handleOpen();
+    window.addEventListener("open-chat", handler);
+    return () => window.removeEventListener("open-chat", handler);
+  }, [sessionId]);
+
   const startMutation = useMutation({
     mutationFn: async () => {
       const res = await fetch("/api/public/chat/start", {

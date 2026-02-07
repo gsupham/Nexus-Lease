@@ -60,6 +60,7 @@ export interface IStorage {
   getAvailabilityEntryById(id: string): Promise<AvailabilityCache | undefined>;
   getAvailabilityForUnit(tenantId: string, unitId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]>;
   getAvailabilityForProperty(tenantId: string, propertyId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]>;
+  getBookedSlotsForProperty(tenantId: string, propertyId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]>;
   updateAvailabilityEntryStatus(id: string, status: "AVAILABLE" | "SOFT_LOCK" | "BOOKED" | "PMS_BLOCKED"): Promise<void>;
   expireSlotLocks(): Promise<void>;
   deleteAvailabilityEntry(id: string): Promise<boolean>;
@@ -129,7 +130,7 @@ export interface IStorage {
     status?: string[];
   }): Promise<Array<{
     id: string;
-    unitId: string;
+    unitId: string | null;
     unitNumber: string;
     propertyId: string;
     propertyName: string;
@@ -295,21 +296,32 @@ export class DbStorage implements IStorage {
   }
 
   async getAvailabilityForProperty(tenantId: string, propertyId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]> {
-    const propertyUnits = await db
-      .select({ id: units.id })
-      .from(units)
-      .where(and(eq(units.tenantId, tenantId), eq(units.propertyId, propertyId)));
-    
-    const unitIds = propertyUnits.map(u => u.id);
-    if (unitIds.length === 0) return [];
-
     return await db
       .select()
       .from(availabilityCache)
       .where(
         and(
           eq(availabilityCache.tenantId, tenantId),
-          inArray(availabilityCache.unitId, unitIds),
+          eq(availabilityCache.propertyId, propertyId),
+          lte(availabilityCache.startTimeUtc, endTime),
+          gte(availabilityCache.endTimeUtc, startTime)
+        )
+      );
+  }
+
+  async getBookedSlotsForProperty(tenantId: string, propertyId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]> {
+    return await db
+      .select()
+      .from(availabilityCache)
+      .where(
+        and(
+          eq(availabilityCache.tenantId, tenantId),
+          eq(availabilityCache.propertyId, propertyId),
+          or(
+            eq(availabilityCache.status, "BOOKED"),
+            eq(availabilityCache.status, "SOFT_LOCK"),
+            eq(availabilityCache.status, "PMS_BLOCKED")
+          ),
           lte(availabilityCache.startTimeUtc, endTime),
           gte(availabilityCache.endTimeUtc, startTime)
         )

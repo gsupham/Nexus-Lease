@@ -73,8 +73,9 @@ export class BookingService {
       };
     }
 
+    const entityId = availabilityEntry.unitId || availabilityEntry.propertyId || 'unknown';
     const appointment: PMSAppointment = {
-      unitId: availabilityEntry.unitId,
+      unitId: entityId,
       startTimeUtc: availabilityEntry.startTimeUtc,
       endTimeUtc: availabilityEntry.endTimeUtc,
       prospectName,
@@ -82,9 +83,9 @@ export class BookingService {
       notes,
     };
 
-    const queueId = writeBackQueue.enqueue(prospectId, availabilityEntry.unitId, appointment);
+    const queueId = writeBackQueue.enqueue(prospectId, entityId, appointment);
 
-    console.log(`✅ Booking confirmed for prospect ${prospectId} on unit ${availabilityEntry.unitId}`);
+    console.log(`Booking confirmed for prospect ${prospectId} at property ${availabilityEntry.propertyId}`);
 
     return {
       success: true,
@@ -93,8 +94,8 @@ export class BookingService {
     };
   }
 
-  async getBookingsForUnit(tenantId: string, unitId: string, startDate: Date, endDate: Date) {
-    return storage.getAvailabilityForUnit(tenantId, unitId, startDate, endDate);
+  async getBookingsForProperty(tenantId: string, propertyId: string, startDate: Date, endDate: Date) {
+    return storage.getBookedSlotsForProperty(tenantId, propertyId, startDate, endDate);
   }
 
   async cancelBooking(bookingId: string): Promise<boolean> {

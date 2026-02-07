@@ -1,7 +1,16 @@
 # Nexus-Lease
 
 ## Overview
-Nexus-Lease is an AI-driven scheduling data bus for multi-family real estate, designed to prevent double-bookings by acting as a "shadow system of record" ahead of Property Management Systems (PMS). It manages properties, units, agents, availability, and lead conversations through an AI coordinator handling SMS interactions with prospects. The system ingests scheduling data, maintains a local cache of active negotiations, and queues confirmed bookings for write-back to the PMS.
+Nexus-Lease is an AI-driven scheduling data bus for multi-family real estate, designed to prevent double-bookings by acting as a "shadow system of record" ahead of Property Management Systems (PMS). It manages properties, units, agents, availability, and lead conversations through an AI coordinator. The system uses an "AI-first" approach where the chatbot is the PRIMARY booking interface — tours are scheduled with leasing agents at the property level (not tied to specific units).
+
+## Recent Changes (Feb 2026)
+- **Property-Centric Tour Model**: Tours now book agent time at the property level instead of unit-specific slots. Agents show prospects any units matching their preferences during the tour.
+- **Availability Engine Rewrite**: `generateTourSlots()` now takes `propertyId`, finds available agents, generates slots from their work schedules, and falls back to tenant business hours (default 9-5 M-F, 10-2 Sat) if no agents are assigned.
+- **Chatbot as Primary Booking Interface**: `checkAvailability` and `bookTour` AI tools now use `propertyId` instead of `unitId`. The chatbot collects intake preferences (bedrooms, budget) and books property tours.
+- **Dual Notifications**: On booking, immediate email + SMS sent to prospect (confirmation) AND agent (prospect details + preferences). Uses Resend for email, Twilio for SMS.
+- **Unit Pages Simplified**: Public unit pages no longer have booking forms. Instead, a "Schedule a Tour" button opens the AI chat widget. Tours are always booked through the chatbot.
+- **Calendar Updated**: Admin calendar now uses property-level API (`/api/calendar/property/:propertyId`). Manual booking sends `propertyId` instead of `unitId`.
+- **Schema Changes**: `availability_cache` has `propertyId` and `agentId` columns (unitId now nullable). `lead_conversations` has `activePropertyId`, `preferredBedrooms`, `preferredBudget`, `tourStartTime`, `tourEndTime`.
 
 ## User Preferences
 Preferred communication style: Simple, everyday language.
@@ -9,13 +18,22 @@ Preferred communication style: Simple, everyday language.
 ## System Architecture
 
 ### Core Functionality
-- **AI-Driven Scheduling**: Prevents double-bookings by maintaining a real-time availability cache and managing "soft locks" for active negotiations.
-- **Lead Management**: Tracks lead conversations through a state machine (INQUIRY → OFFERING → SOFT_LOCKED → CONFIRMED_PENDING_PMS → CONFIRMED) from various sources (SMS, PHONE, APARTMENTS_COM, etc.).
-- **Public Property Portal**: Provides branded landing pages, property and unit details, and a self-service tour scheduling flow for prospects.
-- **AI Chat System**: An "AI-first" approach for prospect interaction on public pages using a chat widget and OpenAI function calling for tasks like searching properties, getting unit details, checking availability, booking tours, looking up existing bookings, and cancelling tours.
-- **Calendar System**: Three levels of calendar views (Tenant, Property, Unit) displaying availability and negotiations in a 14-day x 10-hour grid.
+- **AI-Driven Scheduling**: Prevents double-bookings by maintaining a real-time availability cache and managing "soft locks" for active negotiations at the property level.
+- **Lead Management**: Tracks lead conversations through a state machine (INQUIRY → OFFERING → SOFT_LOCKED → CONFIRMED_PENDING_PMS → CONFIRMED) from various sources (SMS, PHONE, APARTMENTS_COM, WEBSITE_CHAT, etc.).
+- **Public Property Portal**: Provides branded landing pages, property and unit details, with AI chatbot as the tour scheduling interface.
+- **AI Chat System**: An "AI-first" approach where the chatbot IS the booking interface. Uses OpenAI function calling for: searching properties, getting unit details, checking property-level availability, booking property tours, looking up/cancelling bookings, and portfolio summaries.
+- **Calendar System**: Tenant-level and Property-level calendar views displaying agent bookings in a 14-day x 10-hour grid.
 - **Template System**: Supports tenant-level customizable public portal templates (modern, classic, minimal) with an admin picker.
 - **Permission Framework**: Role-based access control (ADMIN, MANAGER, AGENT) and state-based permissions, with all actions logged for audit.
+- **Notification System**: Dual-channel (email + SMS) notifications to both prospects and agents on booking/cancellation.
+
+### Tour Booking Flow
+1. Prospect finds units via chatbot search or browsing public pages
+2. Unit pages prompt opening the chatbot to schedule a tour
+3. Chatbot checks property-level availability (agent schedules or business hours fallback)
+4. Chatbot collects prospect info (name, phone, email) and preferences (bedrooms, budget)
+5. Tour booked at property level with available agent
+6. Immediate email + SMS sent to prospect (confirmation) and agent (prospect details)
 
 ### Technical Stack
 - **Frontend**: React 18 with TypeScript, Wouter for routing, TanStack React Query for state, shadcn/ui (Radix UI) for components, Tailwind CSS for styling, and Vite for building.
@@ -24,8 +42,9 @@ Preferred communication style: Simple, everyday language.
 - **AI Model**: GPT-4o via OpenAI for AI coordinator and chatbot functionalities.
 
 ### Key Design Patterns
+- **Property-Centric Availability**: Tours are property-level, not unit-level. Availability generated from agent work schedules with business hours fallback.
 - **Adapter Pattern**: For PMS interactions, allowing flexible integration with various systems (e.g., Yardi).
-- **Soft Lock System**: Configurable TTL locks (1-60 minutes, default 10) on time slots to prevent double-booking during negotiations.
+- **Soft Lock System**: Configurable TTL locks (1-60 minutes, default 10) on time slots to prevent double-booking during negotiations. Now property+agent-scoped.
 - **Write-Back Queue**: Queues confirmed bookings for asynchronous synchronization with the PMS.
 - **State Machine**: Ensures strict progression of lead conversations and AI actions.
 - **Modular Project Structure**: Separates client, server, and shared components, including dedicated services for business logic and middleware.
@@ -37,22 +56,32 @@ Preferred communication style: Simple, everyday language.
 - **PostgreSQL**: Primary data store.
 
 ### Third-Party Services
-- **Twilio**: For SMS inbound and outbound communication, with webhook signature validation for security.
+- **Twilio**: For SMS inbound/outbound communication and booking notifications.
 - **OpenAI**: Powers the AI coordinator and chatbot functionalities (GPT-4o).
-- **Resend**: Sends transactional emails (booking confirmations, cancellation notices) via Replit connector integration.
+- **Resend**: Sends transactional emails (booking confirmations, cancellation notices, agent notifications) via Replit connector integration.
 
 ### AI Tool Registry & Permissions
 - **AI Task Registry**: `server/services/aiTaskRegistry.ts` — single source of truth for all 7 AI tasks (SEARCH_PROPERTIES, GET_UNIT_DETAILS, CHECK_AVAILABILITY, BOOK_TOUR, LOOKUP_BOOKING, CANCEL_TOUR, GET_PORTFOLIO_SUMMARY)
 - **Per-Tenant Permissions**: `ai_tool_permissions` table with admin toggles on `/admin` page
-- **Email Service**: `server/services/emailService.ts` — automatic booking confirmation and cancellation emails via Resend
+- **Email Service**: `server/services/emailService.ts` — booking confirmation (prospect), agent tour notification, and cancellation emails via Resend
+- **SMS Notifications**: `server/services/twilioClient.ts` — immediate SMS to both prospect and agent on booking
 - **Extensibility**: Add new AI tool: (1) define in aiTaskRegistry, (2) add tool definition + execute case in chatToolsService, (3) update TOOL_TO_TASK_MAP → auto-appears in admin panel
 
 ### Tenant Settings System
 - **Configuration**: `TenantSettings` interface in `shared/schema.ts` with `DEFAULT_TENANT_SETTINGS` for fallback values
+- **Business Hours**: `DEFAULT_BUSINESS_HOURS` in schema — used as fallback when property has no assigned agents (default: M-F 9-5, Sat 10-2, Sun closed)
 - **Storage**: Settings stored in `tenants.settings` JSONB column; `getTenantSettings()` merges defaults with stored values
-- **Admin UI**: "General" tab on `/admin` page (first position) with grouped settings cards: Organization, Email Configuration, Scheduling & Tours, Leasing Office Contact, AI Chat Greeting
-- **Dynamic Behavior**: Soft lock duration, AI greeting, system prompt, and email from/reply-to/timezone all read from tenant settings at runtime
+- **Admin UI**: "General" tab on `/admin` page (first position) with grouped settings cards
+- **Dynamic Behavior**: Soft lock duration, AI greeting, system prompt, business hours, and email from/reply-to/timezone all read from tenant settings at runtime
 - **API**: `GET /api/admin/settings` returns merged defaults + tenant name; `PATCH /api/admin/settings` accepts tenantName + settings fields and updates both
+
+### Key API Endpoints (Updated)
+- `GET /api/calendar/property/:propertyId` — Property-level calendar data
+- `POST /api/availability/check` — Check property availability (takes `propertyId`)
+- `POST /api/availability/soft-lock` — Request soft lock (takes `propertyId`)
+- `POST /api/availability/manual-book` — Manual booking (takes `propertyId`, optional `unitId`)
+- `POST /api/admin/manual-block` — Block time (takes `propertyId`)
+- `POST /api/availability/slots` — Create slot (takes `propertyId`, optional `agentId`)
 
 ### PMS Integrations
 - Designed for integration with various Property Management Systems (e.g., Yardi) via an adapter pattern (currently using a MockPMSProvider).

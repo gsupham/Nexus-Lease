@@ -58,11 +58,11 @@ function formatDateTime(date: Date | string, timezone?: string): string {
 export interface BookingConfirmationData {
   prospectName: string;
   prospectEmail: string;
-  unitNumber?: string;
   propertyName?: string;
   propertyAddress?: string;
   tourStart: Date | string;
   tourEnd: Date | string;
+  agentName?: string;
   tenantName?: string;
   tenantFromEmail?: string;
   tenantReplyToEmail?: string;
@@ -78,14 +78,15 @@ export async function sendBookingConfirmation(data: BookingConfirmationData): Pr
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
         <h2 style="color: #2563eb;">Tour Scheduled!</h2>
         <p>Hi ${data.prospectName},</p>
-        <p>Your tour has been scheduled and your time slot is being held. Here are the details:</p>
+        <p>Your property tour has been scheduled. Here are the details:</p>
         <div style="background: #f3f4f6; border-radius: 8px; padding: 16px; margin: 16px 0;">
           <p style="margin: 4px 0;"><strong>Property:</strong> ${data.propertyName || 'N/A'}</p>
           ${data.propertyAddress ? `<p style="margin: 4px 0;"><strong>Address:</strong> ${data.propertyAddress}</p>` : ''}
-          <p style="margin: 4px 0;"><strong>Unit:</strong> ${data.unitNumber || 'N/A'}</p>
           <p style="margin: 4px 0;"><strong>Date & Time:</strong> ${formatDateTime(data.tourStart, data.tenantTimezone)}</p>
+          ${data.agentName ? `<p style="margin: 4px 0;"><strong>Your Guide:</strong> ${data.agentName}</p>` : ''}
         </div>
-        <p>Please arrive a few minutes early. If you need to cancel or reschedule, you can chat with us anytime on our website.</p>
+        <p>Please arrive a few minutes early. Your leasing agent will show you available units that match what you're looking for.</p>
+        <p>If you need to cancel or reschedule, you can chat with us anytime on our website.</p>
         <p>We look forward to meeting you!</p>
         <p style="color: #6b7280; font-size: 14px;">— ${data.tenantName || 'The Leasing Team'}</p>
       </div>
@@ -112,11 +113,75 @@ export async function sendBookingConfirmation(data: BookingConfirmationData): Pr
   }
 }
 
+export interface AgentNotificationData {
+  agentName: string;
+  agentEmail: string;
+  prospectName: string;
+  prospectPhone: string;
+  prospectEmail: string;
+  propertyName?: string;
+  propertyAddress?: string;
+  tourStart: Date | string;
+  tourEnd: Date | string;
+  preferredBedrooms?: number | null;
+  preferredBudget?: number | null;
+  tenantName?: string;
+  tenantFromEmail?: string;
+  tenantTimezone?: string;
+}
+
+export async function sendAgentTourNotification(data: AgentNotificationData): Promise<boolean> {
+  try {
+    const { client, fromEmail } = await getResendClient();
+
+    const preferenceLines = [];
+    if (data.preferredBedrooms != null) preferenceLines.push(`<p style="margin: 4px 0;"><strong>Looking for:</strong> ${data.preferredBedrooms} bedroom(s)</p>`);
+    if (data.preferredBudget != null) preferenceLines.push(`<p style="margin: 4px 0;"><strong>Budget:</strong> $${data.preferredBudget}/month</p>`);
+
+    const subject = `New Tour Booked - ${data.prospectName} at ${data.propertyName || 'Property'}`;
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <h2 style="color: #2563eb;">New Tour Scheduled</h2>
+        <p>Hi ${data.agentName},</p>
+        <p>A new property tour has been booked with you:</p>
+        <div style="background: #f3f4f6; border-radius: 8px; padding: 16px; margin: 16px 0;">
+          <p style="margin: 4px 0;"><strong>Property:</strong> ${data.propertyName || 'N/A'}</p>
+          ${data.propertyAddress ? `<p style="margin: 4px 0;"><strong>Address:</strong> ${data.propertyAddress}</p>` : ''}
+          <p style="margin: 4px 0;"><strong>Date & Time:</strong> ${formatDateTime(data.tourStart, data.tenantTimezone)}</p>
+        </div>
+        <h3 style="color: #374151;">Prospect Details</h3>
+        <div style="background: #f3f4f6; border-radius: 8px; padding: 16px; margin: 16px 0;">
+          <p style="margin: 4px 0;"><strong>Name:</strong> ${data.prospectName}</p>
+          <p style="margin: 4px 0;"><strong>Phone:</strong> ${data.prospectPhone}</p>
+          <p style="margin: 4px 0;"><strong>Email:</strong> ${data.prospectEmail}</p>
+          ${preferenceLines.join('\n          ')}
+        </div>
+        <p>Please prepare to show units matching this prospect's preferences.</p>
+        <p style="color: #6b7280; font-size: 14px;">— ${data.tenantName || 'Nexus-Lease System'}</p>
+      </div>
+    `;
+
+    const senderEmail = data.tenantFromEmail || fromEmail || 'noreply@resend.dev';
+    await client.emails.send({
+      from: senderEmail,
+      to: data.agentEmail,
+      subject,
+      html,
+    } as any);
+
+    console.log(`[EmailService] Agent notification sent to ${data.agentEmail}`);
+    return true;
+  } catch (error) {
+    console.error('[EmailService] Failed to send agent notification:', error);
+    return false;
+  }
+}
+
 export interface CancellationNoticeData {
   prospectName: string;
   prospectEmail: string;
-  unitNumber?: string;
   propertyName?: string;
+  propertyAddress?: string;
   tourStart: Date | string;
   tenantName?: string;
   tenantFromEmail?: string;
@@ -136,7 +201,7 @@ export async function sendCancellationNotice(data: CancellationNoticeData): Prom
         <p>Your tour has been cancelled:</p>
         <div style="background: #f3f4f6; border-radius: 8px; padding: 16px; margin: 16px 0;">
           <p style="margin: 4px 0;"><strong>Property:</strong> ${data.propertyName || 'N/A'}</p>
-          <p style="margin: 4px 0;"><strong>Unit:</strong> ${data.unitNumber || 'N/A'}</p>
+          ${data.propertyAddress ? `<p style="margin: 4px 0;"><strong>Address:</strong> ${data.propertyAddress}</p>` : ''}
           <p style="margin: 4px 0;"><strong>Original Date:</strong> ${formatDateTime(data.tourStart, data.tenantTimezone)}</p>
         </div>
         <p>If you'd like to schedule a new tour, just visit our website and chat with us anytime.</p>

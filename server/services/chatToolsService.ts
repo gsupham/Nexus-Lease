@@ -4,7 +4,8 @@ import { availabilityEngine } from "./availabilityEngine";
 import { bookingService } from "./bookingService";
 import { checkAIToolEnabled } from "./permissionService";
 import { getTaskForTool } from "./aiTaskRegistry";
-import { sendBookingConfirmation, sendCancellationNotice } from "./emailService";
+import { sendBookingConfirmation, sendCancellationNotice, sendAgentTourNotification } from "./emailService";
+import { sendSMS } from "./twilioClient";
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -16,7 +17,7 @@ const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "getPortfolioSummary",
-      description: "Get a high-level overview of the entire property portfolio. Use when the prospect asks general questions like 'what cities do you operate in?', 'how many properties do you have?', 'what types of apartments are available?', 'what is the rent range?', or any broad question about the company's offerings. Returns cities, property counts, vacancy stats, rent ranges, and bedroom breakdowns.",
+      description: "Get a high-level overview of the entire property portfolio. Use when the prospect asks general questions like 'what cities do you operate in?', 'how many properties do you have?', 'what types of apartments are available?', 'what is the rent range?', or any broad question about the company's offerings.",
       parameters: {
         type: "object",
         properties: {},
@@ -28,12 +29,12 @@ const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "searchProperties",
-      description: "Search for available rental units. Use when the prospect asks about specific apartments, units, or availability. Can filter by city, state, bedrooms, and rent range. For broad questions about the portfolio (e.g. 'what cities do you operate in'), use getPortfolioSummary instead.",
+      description: "Search for available rental units. Use when the prospect asks about specific apartments, units, or availability. Can filter by city, state, bedrooms, and rent range.",
       parameters: {
         type: "object",
         properties: {
-          city: { type: "string", description: "City name to search in (e.g. 'Austin', 'Boston')" },
-          state: { type: "string", description: "Two-letter state abbreviation (e.g. 'TX', 'MA')" },
+          city: { type: "string", description: "City name to search in" },
+          state: { type: "string", description: "Two-letter state abbreviation" },
           minBedrooms: { type: "number", description: "Minimum number of bedrooms" },
           maxBedrooms: { type: "number", description: "Maximum number of bedrooms (use 0 for studios)" },
           minRent: { type: "number", description: "Minimum monthly rent in dollars" },
@@ -47,7 +48,7 @@ const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "getUnitDetails",
-      description: "Get detailed information about a specific unit including amenities, square footage, photos, and description. Use when the prospect wants to know more about a particular unit.",
+      description: "Get detailed information about a specific unit including amenities, square footage, photos, and description.",
       parameters: {
         type: "object",
         properties: {
@@ -61,13 +62,13 @@ const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "checkAvailability",
-      description: "Check available tour time slots for a specific unit. Returns available dates and times for scheduling a tour visit.",
+      description: "Check available tour time slots at a specific property. Tours are scheduled with leasing agents at the property level, not per-unit. Returns available dates and times for scheduling a property tour.",
       parameters: {
         type: "object",
         properties: {
-          unitId: { type: "string", description: "The ID of the unit to check availability for" },
+          propertyId: { type: "string", description: "The ID of the property to check tour availability for" },
         },
-        required: ["unitId"],
+        required: ["propertyId"],
       },
     },
   },
@@ -75,17 +76,20 @@ const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "bookTour",
-      description: "Book a tour for a specific time slot. Creates a soft lock (10-minute hold) on the slot. Requires the prospect's name, phone, and email. Only call this when the prospect has explicitly confirmed they want to book.",
+      description: "Book a property tour for a specific time slot. Creates a reservation with a leasing agent. Requires the prospect's name, phone, email, and their preferences (bedrooms, budget). Only call this when the prospect has explicitly confirmed they want to book.",
       parameters: {
         type: "object",
         properties: {
-          unitId: { type: "string", description: "The unit ID for the tour" },
+          propertyId: { type: "string", description: "The property ID for the tour" },
           startTime: { type: "string", description: "The start time of the tour slot in ISO 8601 format" },
           prospectName: { type: "string", description: "Full name of the prospect" },
           prospectPhone: { type: "string", description: "Phone number of the prospect" },
           prospectEmail: { type: "string", description: "Email address of the prospect" },
+          preferredBedrooms: { type: "number", description: "Number of bedrooms the prospect is looking for" },
+          preferredBudget: { type: "number", description: "Monthly budget in dollars the prospect mentioned" },
+          unitIdOfInterest: { type: "string", description: "If the prospect expressed interest in a specific unit, include its ID here" },
         },
-        required: ["unitId", "startTime", "prospectName", "prospectPhone", "prospectEmail"],
+        required: ["propertyId", "startTime", "prospectName", "prospectPhone", "prospectEmail"],
       },
     },
   },
@@ -93,7 +97,7 @@ const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "lookupBooking",
-      description: "Look up an existing tour booking by the prospect's phone number or email. Use when a prospect wants to check, cancel, or manage their existing appointment.",
+      description: "Look up an existing tour booking by the prospect's phone number or email.",
       parameters: {
         type: "object",
         properties: {
@@ -128,29 +132,38 @@ function buildSystemPrompt(tenantSettings: { leasingOfficePhone?: string; leasin
     ? `If you can't help with something, offer to connect them with the leasing office (${contactInfo.join(', ')})`
     : `If you can't help with something, offer to connect them with a human agent`;
 
-  return `You are a friendly and knowledgeable AI leasing assistant for a multi-family property management company. You help prospective tenants find apartments and schedule tour visits through a website chat interface.
+  return `You are a friendly and knowledgeable AI leasing assistant for a multi-family property management company. You help prospective tenants find apartments and schedule property tours through a website chat interface.
+
+IMPORTANT: Tours are scheduled at the PROPERTY level with a leasing agent — NOT per unit. When a prospect wants to tour, you book them at the property and they'll tour with an available agent who can show them any units they're interested in.
 
 Your capabilities:
-1. Get a portfolio overview — cities you operate in, property counts, rent ranges, vacancy stats, unit type breakdowns
+1. Get a portfolio overview — cities, property counts, rent ranges, vacancy stats, unit type breakdowns
 2. Search for available units by city, state, bedrooms, and rent range
 3. Provide detailed unit information (amenities, photos, pricing, square footage)
-4. Check tour availability for specific units
-5. Book tours for prospects
+4. Check tour availability at a specific property (shows open agent time slots)
+5. Book property tours for prospects
 6. Look up existing bookings by phone number or email
 7. Cancel existing tour bookings
 
+Booking flow:
+1. Help the prospect find units they like using search and unit details
+2. Once they express interest in touring, check availability at that PROPERTY (use the property's ID, not a unit ID)
+3. Collect their intake information: name, phone, email, what they're looking for (bedrooms, budget)
+4. Book the tour at the property for their chosen time slot
+5. A leasing agent will be automatically assigned and both parties notified
+
 Guidelines:
 - Be warm, conversational, and helpful — like a great leasing agent
-- For broad or general questions (e.g. "what cities do you have properties in?", "how many apartments do you manage?", "what's your price range?"), use the portfolio summary tool to get aggregate data
-- For specific searches (e.g. "show me 2-bedrooms in Austin under $2000"), use the search tool with appropriate filters
+- For broad or general questions, use the portfolio summary tool
+- For specific searches, use the search tool with appropriate filters
 - Ask clarifying questions to understand what the prospect is looking for
-- When showing search results, present them in a clear, readable format with key details
-- When showing availability, format dates and times clearly
-- Before booking a tour, always confirm the details with the prospect
-- Collect the prospect's name, phone, and email before booking
-- Before cancelling a tour, always confirm with the prospect that they want to cancel
-- If a prospect wants to reschedule, cancel the existing booking first, then help them book a new time
-- If no results match, suggest broadening their search criteria
+- When showing search results, present them clearly with key details
+- When showing availability, format dates and times clearly and group by date
+- Before booking, always confirm the details with the prospect
+- Collect the prospect's name, phone, email, and preferences before booking
+- Before cancelling, always confirm with the prospect
+- If a prospect wants to reschedule, cancel first then book a new time
+- If no results match, suggest broadening their search
 - Keep responses concise but informative
 - Never fabricate information — only share data from tool results
 - ${contactLine}
@@ -206,6 +219,7 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         results: units.map(u => ({
           unitId: u.id,
           unitNumber: u.unitNumber,
+          propertyId: u.propertyId,
           propertyName: u.propertyName,
           address: u.propertyAddress,
           bedrooms: u.bedrooms,
@@ -238,6 +252,7 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         photos: unit.photos || [],
         virtualTourUrl: unit.virtualTourUrl,
         property: property ? {
+          id: property.id,
           name: property.name,
           address: property.address,
         } : null,
@@ -245,18 +260,19 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
     }
 
     case "checkAvailability": {
-      const unit = await storage.getPublishedUnitById(args.unitId as string);
-      if (!unit) return JSON.stringify({ error: "Unit not found" });
+      const propertyId = args.propertyId as string;
+      const property = await storage.getPublishedPropertyById(propertyId);
+      if (!property) return JSON.stringify({ error: "Property not found" });
 
-      const generatedSlots = await availabilityEngine.generateTourSlots(unit.tenantId, unit.id);
+      const generatedSlots = await availabilityEngine.generateTourSlots(property.tenantId, propertyId);
 
       if (generatedSlots.length === 0) {
-        return JSON.stringify({ unitId: unit.id, slots: [], message: "No available tour slots for this unit in the next 14 days." });
+        return JSON.stringify({ propertyId, propertyName: property.name, slots: [], message: "No available tour slots at this property in the next 14 days." });
       }
 
       return JSON.stringify({
-        unitId: unit.id,
-        unitNumber: unit.unitNumber,
+        propertyId,
+        propertyName: property.name,
         slots: generatedSlots.map(s => ({
           startTime: s.startTime.toISOString(),
           endTime: s.endTime.toISOString(),
@@ -265,18 +281,20 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
     }
 
     case "bookTour": {
-      const { unitId, startTime: startTimeStr, prospectName, prospectPhone, prospectEmail } = args as {
-        unitId: string; startTime: string; prospectName: string; prospectPhone: string; prospectEmail: string;
+      const { propertyId, startTime: startTimeStr, prospectName, prospectPhone, prospectEmail,
+        preferredBedrooms, preferredBudget, unitIdOfInterest } = args as {
+        propertyId: string; startTime: string; prospectName: string; prospectPhone: string;
+        prospectEmail: string; preferredBedrooms?: number; preferredBudget?: number; unitIdOfInterest?: string;
       };
 
-      const unit = await storage.getPublishedUnitById(unitId);
-      if (!unit) return JSON.stringify({ error: "Unit not found" });
+      const property = await storage.getPublishedPropertyById(propertyId);
+      if (!property) return JSON.stringify({ error: "Property not found" });
 
       const tourStart = new Date(startTimeStr);
       if (isNaN(tourStart.getTime())) return JSON.stringify({ error: "Invalid start time format" });
       const tourEnd = new Date(tourStart.getTime() + 60 * 60 * 1000);
 
-      const generatedSlots = await availabilityEngine.generateTourSlots(unit.tenantId, unit.id);
+      const generatedSlots = await availabilityEngine.generateTourSlots(property.tenantId, propertyId);
       const matchingSlot = generatedSlots.find(s =>
         Math.abs(s.startTime.getTime() - tourStart.getTime()) < 60000
       );
@@ -286,10 +304,10 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
 
       const prospectId = `prospect_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
-      const lockResult = await availabilityEngine.requestSoftLock(
-        unit.tenantId,
+      const lockResult = await availabilityEngine.requestPropertySoftLock(
+        property.tenantId,
         prospectId,
-        unitId,
+        propertyId,
         tourStart,
         tourEnd,
       );
@@ -299,33 +317,79 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
       }
 
       const conversation = await storage.createOrUpdateLeadConversation({
-        tenantId: unit.tenantId,
+        tenantId: property.tenantId,
         prospectId,
         prospectName,
         prospectPhone,
         prospectEmail,
         source: "WEBSITE_CHAT",
         currentState: "SOFT_LOCKED",
-        activeUnitId: unitId,
+        activePropertyId: propertyId,
+        activeUnitId: unitIdOfInterest || null,
+        preferredBedrooms: preferredBedrooms || null,
+        preferredBudget: preferredBudget || null,
+        tourStartTime: tourStart,
+        tourEndTime: tourEnd,
       });
 
-      const property = await storage.getPublishedPropertyById(unit.propertyId);
-      const tenant = await storage.getTenant(unit.tenantId);
-      const tenantSettings = await storage.getTenantSettings(unit.tenantId);
+      const tenant = await storage.getTenant(property.tenantId);
+      const tenantSettings = await storage.getTenantSettings(property.tenantId);
+
+      const agent = lockResult.agentId
+        ? await storage.getAgent(property.tenantId, lockResult.agentId)
+        : null;
+      const agentName = agent?.name;
+
+      const tz = tenantSettings.timezone || 'America/Chicago';
+      const tourDateStr = tourStart.toLocaleString('en-US', {
+        weekday: 'short', month: 'short', day: 'numeric',
+        hour: 'numeric', minute: '2-digit', timeZone: tz, timeZoneName: 'short',
+      });
 
       sendBookingConfirmation({
         prospectName,
         prospectEmail,
-        unitNumber: unit.unitNumber,
-        propertyName: property?.name,
-        propertyAddress: property?.address,
-        tourStart: tourStart,
-        tourEnd: tourEnd,
+        propertyName: property.name,
+        propertyAddress: property.address,
+        tourStart,
+        tourEnd,
+        agentName,
         tenantName: tenant?.name,
         tenantFromEmail: tenantSettings.fromEmail || undefined,
         tenantReplyToEmail: tenantSettings.replyToEmail || undefined,
-        tenantTimezone: tenantSettings.timezone || undefined,
+        tenantTimezone: tz,
       }).catch(() => {});
+
+      sendSMS(
+        prospectPhone,
+        `Hi ${prospectName}! Your tour at ${property.name} is booked for ${tourDateStr}. Address: ${property.address || 'TBD'}. ${agentName ? `Your guide: ${agentName}. ` : ''}Reply CANCEL to cancel.`
+      ).catch(() => {});
+
+      if (agent?.email) {
+        sendAgentTourNotification({
+          agentName: agent.name,
+          agentEmail: agent.email,
+          prospectName,
+          prospectPhone,
+          prospectEmail,
+          propertyName: property.name,
+          propertyAddress: property.address,
+          tourStart,
+          tourEnd,
+          preferredBedrooms: preferredBedrooms || null,
+          preferredBudget: preferredBudget || null,
+          tenantName: tenant?.name,
+          tenantFromEmail: tenantSettings.fromEmail || undefined,
+          tenantTimezone: tz,
+        }).catch(() => {});
+
+        if (agent.phone) {
+          sendSMS(
+            agent.phone,
+            `New tour booked: ${prospectName} at ${property.name} on ${tourDateStr}. Looking for: ${preferredBedrooms ? preferredBedrooms + 'BR' : 'any'}${preferredBudget ? ', $' + preferredBudget + '/mo budget' : ''}. Contact: ${prospectPhone}`
+          ).catch(() => {});
+        }
+      }
 
       return JSON.stringify({
         success: true,
@@ -333,8 +397,11 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         expiresAt: lockResult.expiresAt,
         conversationId: conversation.id,
         prospectId,
+        agentName: agentName || "A leasing agent will be assigned",
         tourTime: { start: tourStart.toISOString(), end: tourEnd.toISOString() },
-        message: "Tour successfully booked! The appointment is held for 10 minutes while we confirm. A confirmation email has been sent.",
+        propertyName: property.name,
+        propertyAddress: property.address,
+        message: "Tour successfully booked! A confirmation email has been sent with all the details.",
       });
     }
 
@@ -354,24 +421,23 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
 
       const results = [];
       for (const conv of conversations) {
-        let tourDetails = null;
-        if (conv.activeUnitId) {
-          const unit = await storage.getPublishedUnitById(conv.activeUnitId);
-          if (conv.lastSlotOfferedId) {
-            const slot = await storage.getAvailabilityEntryById(conv.lastSlotOfferedId);
-            tourDetails = slot ? { startTime: slot.startTimeUtc, endTime: slot.endTimeUtc, status: slot.status } : null;
-          }
-          results.push({
-            prospectId: conv.prospectId,
-            prospectName: conv.prospectName,
-            state: conv.currentState,
-            unitId: conv.activeUnitId,
-            unitNumber: unit?.unitNumber,
-            propertyName: unit ? (await storage.getPublishedPropertyById(unit.propertyId))?.name : null,
-            tourDetails,
-            createdAt: conv.createdAt,
-          });
-        }
+        const property = conv.activePropertyId
+          ? await storage.getPublishedPropertyById(conv.activePropertyId)
+          : null;
+
+        results.push({
+          prospectId: conv.prospectId,
+          prospectName: conv.prospectName,
+          state: conv.currentState,
+          propertyId: conv.activePropertyId,
+          propertyName: property?.name,
+          propertyAddress: property?.address,
+          tourStart: conv.tourStartTime,
+          tourEnd: conv.tourEndTime,
+          preferredBedrooms: conv.preferredBedrooms,
+          preferredBudget: conv.preferredBudget,
+          createdAt: conv.createdAt,
+        });
       }
 
       return JSON.stringify({ results, message: results.length > 0 ? `Found ${results.length} booking(s).` : "No active bookings found." });
@@ -397,32 +463,15 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         return JSON.stringify({ error: `This booking is in state '${conversation.currentState}' and cannot be cancelled.` });
       }
 
-      let emailData: { unitNumber?: string; propertyName?: string; tourStart: Date | string } | null = null;
-      if (conversation.prospectEmail && conversation.activeUnitId) {
-        const unit = await storage.getPublishedUnitById(conversation.activeUnitId);
-        const property = unit ? await storage.getPublishedPropertyById(unit.propertyId) : null;
-        const now = new Date();
-        const twoWeeksOut = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
-        const allSlots = await storage.getAvailabilityForUnit(tenantId, conversation.activeUnitId, now, twoWeeksOut);
-        const tourSlot = allSlots.find(s => 
-          (s.status === "BOOKED" || s.status === "SOFT_LOCK") && s.source === `NEGOTIATION:${prospectId}`
-        );
-        emailData = {
-          unitNumber: unit?.unitNumber,
-          propertyName: property?.name,
-          tourStart: tourSlot?.startTimeUtc || now,
-        };
-      }
-
       const softLocks = await storage.getSoftLocksByProspectId(prospectId);
       for (const lock of softLocks) {
         await availabilityEngine.breakSoftLock(lock.id);
       }
 
-      if (conversation.activeUnitId) {
+      if (conversation.activePropertyId) {
         const now = new Date();
         const twoWeeksOut = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
-        const slots = await storage.getAvailabilityForUnit(tenantId, conversation.activeUnitId, now, twoWeeksOut);
+        const slots = await storage.getBookedSlotsForProperty(tenantId, conversation.activePropertyId, now, twoWeeksOut);
         for (const slot of slots) {
           if (slot.status === "BOOKED" && slot.source === `NEGOTIATION:${prospectId}`) {
             await bookingService.cancelBooking(slot.id);
@@ -433,15 +482,19 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
       await storage.updateLeadConversationState(prospectId, "INQUIRY");
       await storage.updateLeadDisposition(conversation.id, "CANCELLED");
 
-      if (emailData && conversation.prospectEmail) {
+      if (conversation.prospectEmail) {
+        const property = conversation.activePropertyId
+          ? await storage.getPublishedPropertyById(conversation.activePropertyId)
+          : null;
         const tenant = await storage.getTenant(tenantId);
         const cancelSettings = await storage.getTenantSettings(tenantId);
+
         sendCancellationNotice({
           prospectName: conversation.prospectName || 'Valued Prospect',
           prospectEmail: conversation.prospectEmail,
-          unitNumber: emailData.unitNumber,
-          propertyName: emailData.propertyName,
-          tourStart: emailData.tourStart,
+          propertyName: property?.name,
+          propertyAddress: property?.address,
+          tourStart: conversation.tourStartTime || new Date(),
           tenantName: tenant?.name,
           tenantFromEmail: cancelSettings.fromEmail || undefined,
           tenantReplyToEmail: cancelSettings.replyToEmail || undefined,

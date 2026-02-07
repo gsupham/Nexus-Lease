@@ -17,6 +17,12 @@ export const actorTypeEnum = pgEnum("actor_type", ["AI", "HUMAN"]);
 export const dispositionEnum = pgEnum("disposition", ["NO_AVAILABILITY", "DECLINED", "NO_RESPONSE", "BOOKED"]);
 export const userRoleEnum = pgEnum("user_role", ["OWNER", "ADMIN", "MANAGER", "AGENT"]);
 
+export interface BusinessHoursDay {
+  start: string;
+  end: string;
+  enabled: boolean;
+}
+
 export interface TenantSettings {
   fromEmail?: string;
   replyToEmail?: string;
@@ -28,7 +34,18 @@ export interface TenantSettings {
   leasingOfficePhone?: string;
   leasingOfficeEmail?: string;
   aiGreetingMessage?: string;
+  businessHours?: Record<string, BusinessHoursDay>;
 }
+
+export const DEFAULT_BUSINESS_HOURS: Record<string, BusinessHoursDay> = {
+  monday: { start: "09:00", end: "17:00", enabled: true },
+  tuesday: { start: "09:00", end: "17:00", enabled: true },
+  wednesday: { start: "09:00", end: "17:00", enabled: true },
+  thursday: { start: "09:00", end: "17:00", enabled: true },
+  friday: { start: "09:00", end: "17:00", enabled: true },
+  saturday: { start: "10:00", end: "14:00", enabled: true },
+  sunday: { start: "00:00", end: "00:00", enabled: false },
+};
 
 export const DEFAULT_TENANT_SETTINGS: TenantSettings = {
   fromEmail: "",
@@ -41,6 +58,7 @@ export const DEFAULT_TENANT_SETTINGS: TenantSettings = {
   leasingOfficePhone: "",
   leasingOfficeEmail: "",
   aiGreetingMessage: "",
+  businessHours: DEFAULT_BUSINESS_HOURS,
 };
 
 export const tenants = pgTable("tenants", {
@@ -124,7 +142,9 @@ export const agents = pgTable("agents", {
 export const availabilityCache = pgTable("availability_cache", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
-  unitId: varchar("unit_id").notNull().references(() => units.id, { onDelete: "cascade" }),
+  propertyId: varchar("property_id").references(() => properties.id, { onDelete: "cascade" }),
+  agentId: varchar("agent_id").references(() => agents.id, { onDelete: "set null" }),
+  unitId: varchar("unit_id").references(() => units.id, { onDelete: "cascade" }),
   startTimeUtc: timestamptz("start_time_utc").notNull(),
   endTimeUtc: timestamptz("end_time_utc").notNull(),
   status: availabilityStatusEnum("status").notNull(),
@@ -157,7 +177,12 @@ export const leadConversations = pgTable("lead_conversations", {
   lastSlotOfferedId: varchar("last_slot_offered_id").references(() => availabilityCache.id, { onDelete: "set null" }),
   pmsSyncStatus: pmsSyncStatusEnum("pms_sync_status").notNull().default("NOT_APPLICABLE"),
   activeUnitId: varchar("active_unit_id").references(() => units.id, { onDelete: "set null" }),
+  activePropertyId: varchar("active_property_id").references(() => properties.id, { onDelete: "set null" }),
   assignedAgentId: varchar("assigned_agent_id").references(() => agents.id, { onDelete: "set null" }),
+  preferredBedrooms: integer("preferred_bedrooms"),
+  preferredBudget: integer("preferred_budget"),
+  tourStartTime: timestamptz("tour_start_time"),
+  tourEndTime: timestamptz("tour_end_time"),
   createdAt: timestamptz("created_at").notNull().defaultNow(),
   updatedAt: timestamptz("updated_at").notNull().defaultNow(),
 });

@@ -116,7 +116,7 @@ router.get("/units/:id/availability", asyncHandler(async (req: Request, res: Res
     return sendNotFound(res, "Unit");
   }
 
-  const generatedSlots = await availabilityEngine.generateTourSlots(unit.tenantId, unit.id);
+  const generatedSlots = await availabilityEngine.generateTourSlots(unit.tenantId, unit.propertyId);
 
   const publicSlots = generatedSlots.map((slot, index) => ({
     id: `generated_${index}_${slot.startTime.getTime()}`,
@@ -154,7 +154,7 @@ router.post("/units/:id/book-tour", asyncHandler(async (req: Request, res: Respo
   }
   const tourEnd = new Date(tourStart.getTime() + 60 * 60 * 1000);
 
-  const generatedSlots = await availabilityEngine.generateTourSlots(unit.tenantId, unit.id);
+  const generatedSlots = await availabilityEngine.generateTourSlots(unit.tenantId, unit.propertyId);
   const matchingSlot = generatedSlots.find(s =>
     Math.abs(s.startTime.getTime() - tourStart.getTime()) < 60000
   );
@@ -164,10 +164,10 @@ router.post("/units/:id/book-tour", asyncHandler(async (req: Request, res: Respo
 
   const prospectId = `prospect_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
-  const lockResult = await availabilityEngine.requestSoftLock(
+  const lockResult = await availabilityEngine.requestPropertySoftLock(
     unit.tenantId,
     prospectId,
-    unitId,
+    unit.propertyId,
     tourStart,
     tourEnd,
   );
@@ -184,6 +184,7 @@ router.post("/units/:id/book-tour", asyncHandler(async (req: Request, res: Respo
     prospectEmail,
     source: "WALK_IN",
     currentState: "SOFT_LOCKED",
+    activePropertyId: unit.propertyId,
     activeUnitId: unitId,
   });
 

@@ -1,13 +1,9 @@
-import { useState, useMemo } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { MapPin, Home, Bed, Bath, Square, ArrowLeft, Check, Calendar, ExternalLink, Clock, CheckCircle2, AlertCircle } from "lucide-react";
+import { MapPin, Home, Bed, Bath, Square, ArrowLeft, Check, Calendar, ExternalLink, MessageCircle } from "lucide-react";
 
 interface PublicUnitProperty { id: string; name: string; address: string; timezone: string; }
 interface PublicUnit {
@@ -16,51 +12,19 @@ interface PublicUnit {
   headline: string | null; publicDescription: string | null; photos: string[];
   virtualTourUrl: string | null; status: string; property: PublicUnitProperty | null;
 }
-interface AvailabilitySlot { id: string; startTimeUtc: string; endTimeUtc: string; }
 
-function formatSlotDate(dateStr: string): string { return new Date(dateStr).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }); }
-function formatSlotTime(dateStr: string): string { return new Date(dateStr).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); }
-function groupSlotsByDate(slots: AvailabilitySlot[]): Record<string, AvailabilitySlot[]> {
-  const groups: Record<string, AvailabilitySlot[]> = {};
-  for (const slot of slots) { const k = formatSlotDate(slot.startTimeUtc); if (!groups[k]) groups[k] = []; groups[k].push(slot); }
-  return groups;
-}
+const openChatWidget = () => {
+  window.dispatchEvent(new CustomEvent("open-chat"));
+};
 
 export default function ClassicUnitPage() {
   const { propertyId, unitId } = useParams<{ propertyId: string; unitId: string }>();
-  const [showScheduleDialog, setShowScheduleDialog] = useState(false);
-  const [selectedSlot, setSelectedSlot] = useState<AvailabilitySlot | null>(null);
-  const [prospectName, setProspectName] = useState("");
-  const [prospectPhone, setProspectPhone] = useState("");
-  const [prospectEmail, setProspectEmail] = useState("");
-  const [bookingComplete, setBookingComplete] = useState(false);
-  const [bookingError, setBookingError] = useState<string | null>(null);
 
   const { data: unit, isLoading, error } = useQuery<PublicUnit>({
     queryKey: ["public-unit", unitId],
     queryFn: async () => { const res = await fetch(`/api/public/units/${unitId}`); if (!res.ok) throw new Error("Unit not found"); return res.json(); },
     enabled: !!unitId,
   });
-
-  const { data: availability } = useQuery<AvailabilitySlot[]>({
-    queryKey: ["public-unit-availability", unitId],
-    queryFn: async () => { const res = await fetch(`/api/public/units/${unitId}/availability`); if (!res.ok) throw new Error("Failed"); return res.json(); },
-    enabled: !!unitId,
-  });
-
-  const bookTourMutation = useMutation({
-    mutationFn: async (data: { startTime: string; prospectName: string; prospectPhone: string; prospectEmail: string }) => {
-      const res = await fetch(`/api/public/units/${unitId}/book-tour`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
-      if (!res.ok) { const err = await res.json(); throw new Error(err.error || "Failed to book tour"); }
-      return res.json();
-    },
-    onSuccess: () => { setBookingComplete(true); setBookingError(null); },
-    onError: (err: Error) => { setBookingError(err.message); },
-  });
-
-  const groupedSlots = useMemo(() => availability ? groupSlotsByDate(availability) : {}, [availability]);
-  const handleBookTour = () => { if (!selectedSlot) return; setBookingError(null); bookTourMutation.mutate({ startTime: selectedSlot.startTimeUtc, prospectName, prospectPhone, prospectEmail }); };
-  const resetDialog = () => { setShowScheduleDialog(false); setSelectedSlot(null); setProspectName(""); setProspectPhone(""); setProspectEmail(""); setBookingComplete(false); setBookingError(null); };
 
   if (isLoading) return (
     <div className="min-h-screen bg-stone-50"><div className="container mx-auto px-4 py-12"><div className="animate-pulse max-w-4xl mx-auto"><div className="h-8 bg-stone-200 rounded w-1/3 mb-4" /><div className="h-64 bg-stone-200 rounded" /></div></div></div>
@@ -146,12 +110,12 @@ export default function ClassicUnitPage() {
                     <div className="text-3xl font-serif font-bold text-stone-800">${unit.currentRent.toLocaleString()}<span className="text-base font-normal text-stone-500">/mo</span></div>
                   </div>
                 )}
-                <Button className="w-full mb-4 font-serif bg-stone-800 hover:bg-stone-700" size="lg" onClick={() => setShowScheduleDialog(true)} data-testid="button-schedule-tour">
-                  <Calendar className="h-4 w-4 mr-2" />Schedule a Tour
+                <Button className="w-full mb-3 font-serif bg-stone-800 hover:bg-stone-700" size="lg" onClick={openChatWidget} data-testid="button-schedule-tour">
+                  <MessageCircle className="h-4 w-4 mr-2" />Schedule a Tour
                 </Button>
-                <div className="text-sm text-stone-500 text-center font-serif">
-                  {availability && availability.length > 0 ? <p>{availability.length} tour times available</p> : <p>Contact us to schedule</p>}
-                </div>
+                <p className="text-sm text-stone-500 text-center font-serif">
+                  Chat with our AI assistant to find the perfect tour time
+                </p>
                 <hr className="my-4 border-stone-200" />
                 <dl className="space-y-2 text-sm font-serif">
                   <div><dt className="text-stone-400">Floor Plan</dt><dd className="font-medium">{unit.floorPlan || "Standard"}</dd></div>
@@ -162,75 +126,6 @@ export default function ClassicUnitPage() {
           </div>
         </div>
       </main>
-
-      <Dialog open={showScheduleDialog} onOpenChange={(open) => { if (!open) resetDialog(); }}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-          {bookingComplete ? (
-            <div className="text-center py-6">
-              <CheckCircle2 className="h-16 w-16 text-emerald-600 mx-auto mb-4" />
-              <DialogHeader>
-                <DialogTitle className="text-2xl font-serif">Tour Scheduled!</DialogTitle>
-                <DialogDescription className="mt-2 font-serif">Your tour for Unit {unit.unitNumber} has been reserved.</DialogDescription>
-              </DialogHeader>
-              <div className="mt-4 p-4 bg-emerald-50 rounded-lg text-sm text-emerald-800 font-serif">
-                <p className="font-medium">{selectedSlot && `${formatSlotDate(selectedSlot.startTimeUtc)} at ${formatSlotTime(selectedSlot.startTimeUtc)}`}</p>
-                <p className="mt-1">Your time slot is held for 10 minutes.</p>
-              </div>
-              <Button className="mt-6 font-serif" onClick={resetDialog} data-testid="button-close-booking">Done</Button>
-            </div>
-          ) : (
-            <>
-              <DialogHeader>
-                <DialogTitle className="font-serif">Schedule a Tour</DialogTitle>
-                <DialogDescription className="font-serif">Unit {unit.unitNumber} at {unit.property?.name}</DialogDescription>
-              </DialogHeader>
-              {!selectedSlot ? (
-                <div className="mt-4">
-                  <h4 className="font-serif font-medium mb-3 flex items-center gap-2"><Clock className="h-4 w-4" />Select a Time</h4>
-                  {availability && availability.length > 0 ? (
-                    <div className="space-y-4 max-h-80 overflow-y-auto pr-1">
-                      {Object.entries(groupedSlots).map(([date, slots]) => (
-                        <div key={date}>
-                          <p className="text-sm font-serif font-medium text-stone-500 mb-2">{date}</p>
-                          <div className="grid grid-cols-3 gap-2">
-                            {slots.map(slot => (
-                              <Button key={slot.id} variant="outline" size="sm" onClick={() => setSelectedSlot(slot)} className="text-sm font-serif" data-testid={`button-slot-${slot.id}`}>
-                                {formatSlotTime(slot.startTimeUtc)}
-                              </Button>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-center py-8 text-stone-500 font-serif">
-                      <Calendar className="h-10 w-10 mx-auto mb-3 opacity-50" />
-                      <p>No tour times available. Please contact us directly.</p>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="mt-4 space-y-4">
-                  <div className="p-3 bg-stone-100 rounded-lg flex items-center justify-between">
-                    <div className="font-serif"><p className="font-medium">{formatSlotDate(selectedSlot.startTimeUtc)}</p><p className="text-sm text-stone-500">{formatSlotTime(selectedSlot.startTimeUtc)} - {formatSlotTime(selectedSlot.endTimeUtc)}</p></div>
-                    <Button variant="ghost" size="sm" onClick={() => setSelectedSlot(null)} className="font-serif">Change</Button>
-                  </div>
-                  <div className="space-y-3">
-                    <div><Label htmlFor="name" className="font-serif">Full Name</Label><Input id="name" value={prospectName} onChange={e => setProspectName(e.target.value)} placeholder="Your full name" data-testid="input-prospect-name" /></div>
-                    <div><Label htmlFor="phone" className="font-serif">Phone Number</Label><Input id="phone" type="tel" value={prospectPhone} onChange={e => setProspectPhone(e.target.value)} placeholder="(555) 123-4567" data-testid="input-prospect-phone" /></div>
-                    <div><Label htmlFor="email" className="font-serif">Email Address</Label><Input id="email" type="email" value={prospectEmail} onChange={e => setProspectEmail(e.target.value)} placeholder="you@example.com" data-testid="input-prospect-email" /></div>
-                  </div>
-                  {bookingError && <div className="p-3 bg-destructive/10 text-destructive rounded-lg flex items-center gap-2 text-sm"><AlertCircle className="h-4 w-4" />{bookingError}</div>}
-                  <Button className="w-full font-serif bg-stone-800 hover:bg-stone-700" size="lg" onClick={handleBookTour} disabled={!prospectName || !prospectPhone || !prospectEmail || bookTourMutation.isPending} data-testid="button-confirm-tour">
-                    {bookTourMutation.isPending ? "Booking..." : "Confirm Tour"}
-                  </Button>
-                  <p className="text-xs text-center text-stone-500 font-serif">By scheduling a tour, you agree to be contacted about this listing.</p>
-                </div>
-              )}
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
 
       <footer className="border-t border-stone-200 bg-stone-900 mt-12">
         <div className="container mx-auto px-4 py-8 text-center text-sm text-stone-500 font-serif"><p>Powered by Nexus-Lease</p></div>

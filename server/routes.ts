@@ -297,15 +297,15 @@ export async function registerRoutes(
     sendSuccess(res, { availability, negotiations });
   }));
 
-  app.get("/api/calendar/:unitId", requireTenant, asyncHandler(async (req, res) => {
+  app.get("/api/calendar/property/:propertyId", requireTenant, asyncHandler(async (req, res) => {
     const tenantId = getTenantId(req);
-    const { unitId } = req.params;
+    const { propertyId } = req.params;
     const startTime = req.query.startTime ? new Date(req.query.startTime as string) : new Date();
     const endTime = req.query.endTime ? new Date(req.query.endTime as string) : new Date(startTime.getTime() + 30 * 24 * 60 * 60 * 1000);
     
     await availabilityEngine.expireSoftLocks();
     
-    const availability = await storage.getAvailabilityForUnit(tenantId, unitId, startTime, endTime);
+    const availability = await storage.getBookedSlotsForProperty(tenantId, propertyId, startTime, endTime);
     const allSoftLocks = await storage.getSoftLocks(tenantId);
     const now = new Date();
     const softLocks = allSoftLocks.filter(lock => new Date(lock.expiresAt) > now);
@@ -318,7 +318,8 @@ export async function registerRoutes(
           id: lock.id,
           slotId: lock.slotId,
           prospectId: lock.prospectId,
-          unitId: unitId,
+          propertyId,
+          agentId: slot.agentId,
           startTimeUtc: slot.startTimeUtc.toISOString(),
           expiresAtUtc: lock.expiresAt.toISOString(),
           status: "SOFT_LOCK",
@@ -330,7 +331,7 @@ export async function registerRoutes(
   }));
 
   const checkAvailabilitySchema = z.object({
-    unitId: z.string(),
+    propertyId: z.string(),
     startTimeUtc: z.string().transform(s => new Date(s)),
     endTimeUtc: z.string().transform(s => new Date(s)),
   });
@@ -340,15 +341,15 @@ export async function registerRoutes(
     if (!parsed.success) {
       return sendValidationError(res, formatZodErrors(parsed.error.errors));
     }
-    const { unitId, startTimeUtc, endTimeUtc } = parsed.data;
+    const { propertyId, startTimeUtc, endTimeUtc } = parsed.data;
     const tenantId = getTenantId(req);
-    const result = await availabilityEngine.checkAvailability(tenantId, unitId, startTimeUtc, endTimeUtc);
+    const result = await availabilityEngine.checkPropertyAvailability(tenantId, propertyId, startTimeUtc, endTimeUtc);
     sendSuccess(res, result);
   }));
 
   const requestSoftLockSchema = z.object({
     prospectId: z.string(),
-    unitId: z.string(),
+    propertyId: z.string(),
     startTimeUtc: z.string().transform(s => new Date(s)),
     endTimeUtc: z.string().transform(s => new Date(s)),
   });
@@ -358,14 +359,15 @@ export async function registerRoutes(
     if (!parsed.success) {
       return sendValidationError(res, formatZodErrors(parsed.error.errors));
     }
-    const { prospectId, unitId, startTimeUtc, endTimeUtc } = parsed.data;
+    const { prospectId, propertyId, startTimeUtc, endTimeUtc } = parsed.data;
     const tenantId = getTenantId(req);
-    const result = await availabilityEngine.requestSoftLock(tenantId, prospectId, unitId, startTimeUtc, endTimeUtc);
+    const result = await availabilityEngine.requestPropertySoftLock(tenantId, prospectId, propertyId, startTimeUtc, endTimeUtc);
     sendSuccess(res, result);
   }));
 
   const manualBookingSchema = z.object({
-    unitId: z.string(),
+    propertyId: z.string(),
+    unitId: z.string().optional(),
     startTimeUtc: z.string().transform(s => new Date(s)),
     endTimeUtc: z.string().transform(s => new Date(s)),
     prospectName: z.string().min(1, "Prospect name is required"),
@@ -379,12 +381,12 @@ export async function registerRoutes(
     if (!parsed.success) {
       return sendValidationError(res, formatZodErrors(parsed.error.errors));
     }
-    const { unitId, startTimeUtc, endTimeUtc, prospectName, prospectPhone, prospectEmail, assignedAgentId } = parsed.data;
+    const { propertyId, unitId, startTimeUtc, endTimeUtc, prospectName, prospectPhone, prospectEmail, assignedAgentId } = parsed.data;
     
     const prospectId = `manual-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     const tenantId = getTenantId(req);
     
-    const softLockResult = await availabilityEngine.requestSoftLock(tenantId, prospectId, unitId, startTimeUtc, endTimeUtc);
+    const softLockResult = await availabilityEngine.requestPropertySoftLock(tenantId, prospectId, propertyId, startTimeUtc, endTimeUtc);
     
     if (!softLockResult.success) {
       return sendError(res, softLockResult.reason || "Time slot not available");
@@ -398,9 +400,9 @@ export async function registerRoutes(
       prospectEmail: prospectEmail || null,
       source: "WALK_IN",
       currentState: "SOFT_LOCKED",
-      activeUnitId: unitId,
+      activePropertyId: propertyId,
+      activeUnitId: unitId || null,
       assignedAgentId: assignedAgentId || null,
-      lastSlotOfferedId: softLockResult.lockId ? undefined : undefined,
     });
     
     sendSuccess(res, { 
@@ -438,7 +440,7 @@ export async function registerRoutes(
   }));
 
   const createManualBlockSchema = z.object({
-    unitId: z.string(),
+    propertyId: z.string(),
     startTimeUtc: z.string().transform(s => new Date(s)),
     endTimeUtc: z.string().transform(s => new Date(s)),
     reason: z.string(),
@@ -449,14 +451,15 @@ export async function registerRoutes(
     if (!parsed.success) {
       return sendValidationError(res, formatZodErrors(parsed.error.errors));
     }
-    const { unitId, startTimeUtc, endTimeUtc, reason } = parsed.data;
+    const { propertyId, startTimeUtc, endTimeUtc, reason } = parsed.data;
     const tenantId = getTenantId(req);
-    await availabilityEngine.createManualBlock(tenantId, unitId, startTimeUtc, endTimeUtc, reason);
+    await availabilityEngine.createManualBlock(tenantId, propertyId, startTimeUtc, endTimeUtc, reason);
     sendSuccess(res, { success: true });
   }));
 
   const createSlotSchema = z.object({
-    unitId: z.string(),
+    propertyId: z.string(),
+    agentId: z.string().optional(),
     startTimeUtc: z.string().transform(s => new Date(s)),
     endTimeUtc: z.string().transform(s => new Date(s)),
   });
@@ -466,11 +469,13 @@ export async function registerRoutes(
     if (!parsed.success) {
       return sendValidationError(res, formatZodErrors(parsed.error.errors));
     }
-    const { unitId, startTimeUtc, endTimeUtc } = parsed.data;
+    const { propertyId, agentId, startTimeUtc, endTimeUtc } = parsed.data;
     const tenantId = getTenantId(req);
     const entry = await storage.createAvailabilityEntry({
       tenantId,
-      unitId,
+      propertyId,
+      agentId: agentId || null,
+      unitId: null,
       startTimeUtc,
       endTimeUtc,
       status: "AVAILABLE",

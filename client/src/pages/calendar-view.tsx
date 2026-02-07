@@ -35,7 +35,7 @@ interface Unit {
 
 interface Appointment {
   id: string;
-  unitId: string;
+  unitId: string | null;
   unitNumber: string;
   propertyId: string;
   propertyName: string;
@@ -54,22 +54,24 @@ interface Appointment {
 
 interface AvailabilityEntry {
   id: string;
-  unitId: string;
+  propertyId: string;
   startTimeUtc: string;
   endTimeUtc: string;
   status: "AVAILABLE" | "SOFT_LOCK" | "BOOKED" | "PMS_BLOCKED";
   source: string;
   lockExpiresAt: string | null;
+  agentId?: string | null;
 }
 
 interface ActiveNegotiation {
   id: string;
   slotId: string;
   prospectId: string;
-  unitId: string;
+  propertyId: string;
   startTimeUtc: string;
   expiresAtUtc: string;
   status: string;
+  agentId?: string | null;
 }
 
 const PROPERTY_COLORS = [
@@ -139,7 +141,7 @@ export default function CalendarView() {
   const [selectedSoftLockId, setSelectedSoftLockId] = useState<string | null>(null);
   const [selectedProspectId, setSelectedProspectId] = useState<string | null>(null);
   const [bookingDialogOpen, setBookingDialogOpen] = useState(false);
-  const [bookingUnitId, setBookingUnitId] = useState<string | null>(null);
+  const [bookingPropertyId, setBookingPropertyId] = useState<string | null>(null);
   const [bookingSlotStart, setBookingSlotStart] = useState<Date | null>(null);
   const [bookingSlotEnd, setBookingSlotEnd] = useState<Date | null>(null);
   const [prospectName, setProspectName] = useState("");
@@ -237,7 +239,7 @@ export default function CalendarView() {
   });
 
   const createManualBookingMutation = useMutation({
-    mutationFn: async (data: { unitId: string; startTimeUtc: string; endTimeUtc: string; prospectName: string; prospectPhone: string; prospectEmail?: string }): Promise<{ success: boolean; prospectId: string; softLockId: string; expiresAt: string }> => {
+    mutationFn: async (data: { propertyId: string; startTimeUtc: string; endTimeUtc: string; prospectName: string; prospectPhone: string; prospectEmail?: string }): Promise<{ success: boolean; prospectId: string; softLockId: string; expiresAt: string }> => {
       const res = await fetch("/api/availability/manual-book", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -392,7 +394,7 @@ export default function CalendarView() {
       if (!visibleUnitIds.has(unit.id)) continue;
 
       const negotiation = calendarData.negotiations?.find(n => {
-        if (n.unitId !== unit.id) return false;
+        if (n.propertyId !== unit.propertyId) return false;
         const nStart = new Date(n.startTimeUtc);
         const nEnd = addHours(nStart, 1);
         return slotStart < nEnd && slotEnd > nStart && new Date(n.expiresAtUtc) > new Date();
@@ -414,7 +416,7 @@ export default function CalendarView() {
       }
 
       const availability = calendarData.availability?.find(a => {
-        if (a.unitId !== unit.id) return false;
+        if (a.propertyId !== unit.propertyId) return false;
         const aStart = new Date(a.startTimeUtc);
         const aEnd = new Date(a.endTimeUtc);
         return slotStart < aEnd && slotEnd > aStart;
@@ -465,8 +467,7 @@ export default function CalendarView() {
   };
 
   const activeNegotiations = calendarData?.negotiations?.filter(n => {
-    const propId = getUnitProperty(n.unitId);
-    return propId && visibleProperties.has(propId) && new Date(n.expiresAtUtc) > new Date();
+    return n.propertyId && visibleProperties.has(n.propertyId) && new Date(n.expiresAtUtc) > new Date();
   }) || [];
 
   const totalVacant = properties.reduce((sum, p) => sum + p.vacantCount, 0);
@@ -637,7 +638,7 @@ export default function CalendarView() {
                               key={dayIdx}
                               onClick={() => {
                                 if (entry.status === "AVAILABLE") {
-                                  setBookingUnitId(entry.unitId);
+                                  setBookingPropertyId(entry.propertyId);
                                   setBookingSlotStart(slotStart);
                                   setBookingSlotEnd(slotEnd);
                                   setProspectName("");
@@ -674,7 +675,7 @@ export default function CalendarView() {
                                 key={entry.unitId}
                                 onClick={() => {
                                   if (entry.status === "AVAILABLE") {
-                                    setBookingUnitId(entry.unitId);
+                                    setBookingPropertyId(entry.propertyId);
                                     setBookingSlotStart(slotStart);
                                     setBookingSlotEnd(slotEnd);
                                     setProspectName("");
@@ -718,7 +719,7 @@ export default function CalendarView() {
               <CardContent>
                 <div className="space-y-2">
                   {activeNegotiations.map((nego) => {
-                    const propId = getUnitProperty(nego.unitId);
+                    const propId = nego.propertyId;
                     const color = propId ? propertyColorMap[propId] : null;
                     return (
                       <div
@@ -730,7 +731,7 @@ export default function CalendarView() {
                           <div className={`h-3 w-3 rounded-full shrink-0 ${color?.dot || "bg-muted"}`} />
                           <div>
                             <p className="font-medium">
-                              {propId ? getPropertyName(propId) : "?"} — Unit {getUnitNumber(nego.unitId)} — {nego.prospectId}
+                              {propId ? getPropertyName(propId) : "?"} — {nego.prospectId}
                             </p>
                             <p className="text-sm text-muted-foreground">
                               {format(new Date(nego.startTimeUtc), "MMM d, yyyy h:mm a")}
@@ -923,7 +924,7 @@ export default function CalendarView() {
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 pt-2">
-            {bookingSlotStart && bookingSlotEnd && bookingUnitId && (
+            {bookingSlotStart && bookingSlotEnd && bookingPropertyId && (
               <div className="p-3 rounded-lg bg-muted/50">
                 <p className="text-sm text-muted-foreground mb-1">Time Slot</p>
                 <p className="font-semibold">
@@ -933,7 +934,7 @@ export default function CalendarView() {
                   {format(bookingSlotStart, "h:mm a")} - {format(bookingSlotEnd, "h:mm a")}
                 </p>
                 <p className="text-sm text-muted-foreground mt-1">
-                  {getPropertyName(getUnitProperty(bookingUnitId) || "")} — Unit {getUnitNumber(bookingUnitId)}
+                  {getPropertyName(bookingPropertyId)}
                 </p>
               </div>
             )}
@@ -976,12 +977,12 @@ export default function CalendarView() {
               <Button
                 className="flex-1"
                 onClick={() => {
-                  if (!prospectName.trim() || !prospectPhone.trim() || !bookingSlotStart || !bookingSlotEnd || !bookingUnitId) {
+                  if (!prospectName.trim() || !prospectPhone.trim() || !bookingSlotStart || !bookingSlotEnd || !bookingPropertyId) {
                     toast.error("Please enter prospect name and phone number");
                     return;
                   }
                   createManualBookingMutation.mutate({
-                    unitId: bookingUnitId,
+                    propertyId: bookingPropertyId,
                     startTimeUtc: bookingSlotStart.toISOString(),
                     endTimeUtc: bookingSlotEnd.toISOString(),
                     prospectName: prospectName.trim(),
