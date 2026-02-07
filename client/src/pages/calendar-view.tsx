@@ -1,3 +1,15 @@
+// ============================================================================
+// CALENDAR VIEW — Property-Level Scheduling Grid
+// ============================================================================
+// Displays a 14-day x 10-hour calendar showing agent bookings at a property.
+// Tours are property-centric (not per-unit), so each row represents a property
+// and cells show booked/soft-locked time slots with agent assignments.
+//
+// The Appointment interface includes unitId (nullable) and unitNumber for
+// backward compatibility with the API response shape, but these are typically
+// null/empty for property-level bookings.
+// ============================================================================
+
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";

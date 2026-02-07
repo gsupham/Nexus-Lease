@@ -3,6 +3,25 @@ import { pgTable, text, varchar, timestamp, integer, pgEnum, jsonb } from "drizz
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+// ============================================================================
+// NEXUS-LEASE SCHEMA
+// ============================================================================
+// This is a PROPERTY-CENTRIC scheduling system. Tours are booked at the
+// property level with a leasing agent — NOT tied to specific units. Prospects
+// browse units to find what they like, then book a property tour through the
+// AI chatbot. The agent shows them relevant units during the tour.
+//
+// Key design decisions:
+// - availability_cache.unitId is NULLABLE: slots represent agent time at a
+//   property, not unit-specific appointments
+// - Soft locks are scoped to property + agent to prevent double-booking an
+//   agent's time across concurrent negotiations
+// - Lead conversations track optional "activeUnitId" as a preference hint
+//   (which unit sparked interest), not a booking target
+// - Business hours (DEFAULT_BUSINESS_HOURS) serve as a fallback when no
+//   agents with work schedules are assigned to a property
+// ============================================================================
+
 // Use timestamptz for all datetime fields to prevent timezone drift
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -37,6 +56,9 @@ export interface TenantSettings {
   businessHours?: Record<string, BusinessHoursDay>;
 }
 
+// Fallback schedule used when a property has NO agents with work schedules.
+// The availability engine checks agent schedules first; if none exist, it
+// generates tour slots from these hours instead.
 export const DEFAULT_BUSINESS_HOURS: Record<string, BusinessHoursDay> = {
   monday: { start: "09:00", end: "17:00", enabled: true },
   tuesday: { start: "09:00", end: "17:00", enabled: true },
@@ -139,12 +161,17 @@ export const agents = pgTable("agents", {
   createdAt: timestamptz("created_at").notNull().defaultNow(),
 });
 
+// The core scheduling table. Each row represents a time slot at a property.
+// PROPERTY-CENTRIC: propertyId + agentId define who/where; unitId is nullable
+// because tours are property-level. unitId is only populated when a prospect
+// expressed interest in a specific unit (optional preference, not a constraint).
+// Status flow: AVAILABLE → SOFT_LOCK → BOOKED (or PMS_BLOCKED for manual blocks)
 export const availabilityCache = pgTable("availability_cache", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   propertyId: varchar("property_id").references(() => properties.id, { onDelete: "cascade" }),
   agentId: varchar("agent_id").references(() => agents.id, { onDelete: "set null" }),
-  unitId: varchar("unit_id").references(() => units.id, { onDelete: "cascade" }),
+  unitId: varchar("unit_id").references(() => units.id, { onDelete: "cascade" }), // Nullable by design — tours are property-level, not unit-specific
   startTimeUtc: timestamptz("start_time_utc").notNull(),
   endTimeUtc: timestamptz("end_time_utc").notNull(),
   status: availabilityStatusEnum("status").notNull(),
@@ -154,6 +181,10 @@ export const availabilityCache = pgTable("availability_cache", {
   createdAt: timestamptz("created_at").notNull().defaultNow(),
 });
 
+// Temporary holds on time slots during active negotiations. Prevents double-booking
+// by reserving an agent's time while the chatbot collects prospect details.
+// TTL is configurable per tenant (default 10 minutes). Expired locks are cleaned
+// up by availabilityEngine.expireSoftLocks() on each calendar/availability request.
 export const softLocks = pgTable("soft_locks", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
@@ -163,6 +194,12 @@ export const softLocks = pgTable("soft_locks", {
   createdAt: timestamptz("created_at").notNull().defaultNow(),
 });
 
+// Tracks each prospect's journey through the booking funnel.
+// State machine: INQUIRY → QUALIFYING → OFFERING → SOFT_LOCKED → CONFIRMING → SYNCED
+// Also: CANCELLED, EXPIRED for terminal states.
+// activePropertyId = which property the tour is at (primary booking target)
+// activeUnitId = optional preference hint from the prospect (e.g., "I liked Unit 3B")
+// preferredBedrooms/preferredBudget = intake data collected by the chatbot
 export const leadConversations = pgTable("lead_conversations", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
@@ -176,7 +213,7 @@ export const leadConversations = pgTable("lead_conversations", {
   disposition: dispositionEnum("disposition"),
   lastSlotOfferedId: varchar("last_slot_offered_id").references(() => availabilityCache.id, { onDelete: "set null" }),
   pmsSyncStatus: pmsSyncStatusEnum("pms_sync_status").notNull().default("NOT_APPLICABLE"),
-  activeUnitId: varchar("active_unit_id").references(() => units.id, { onDelete: "set null" }),
+  activeUnitId: varchar("active_unit_id").references(() => units.id, { onDelete: "set null" }), // Optional preference, not a booking target
   activePropertyId: varchar("active_property_id").references(() => properties.id, { onDelete: "set null" }),
   assignedAgentId: varchar("assigned_agent_id").references(() => agents.id, { onDelete: "set null" }),
   preferredBedrooms: integer("preferred_bedrooms"),

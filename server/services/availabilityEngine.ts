@@ -1,3 +1,17 @@
+// ============================================================================
+// AVAILABILITY ENGINE
+// ============================================================================
+// Generates tour availability at the PROPERTY level (not per-unit). The engine:
+// 1. Looks up agents assigned to the property and uses their work schedules
+// 2. If NO agents have schedules, falls back to tenant business hours
+// 3. Checks existing bookings/locks to avoid double-booking any agent
+// 4. Returns de-duplicated time slots sorted chronologically
+//
+// All slots have unitId = null because tours are property-level. The agent
+// assigned to the tour will show the prospect whichever units match their
+// preferences during the visit.
+// ============================================================================
+
 import { storage } from "../storage";
 import type { InsertAvailabilityCache, InsertSoftLock } from "@shared/schema";
 import { DEFAULT_BUSINESS_HOURS } from "@shared/schema";
@@ -66,6 +80,10 @@ export class AvailabilityEngine {
     };
   }
 
+  // Generates available tour time slots for the next 14 days at a property.
+  // Priority: agent work schedules → tenant business hours fallback.
+  // Each slot is 60 minutes. Slots within the lead time window are excluded.
+  // Slots overlapping existing bookings/locks for the same agent are filtered out.
   async generateTourSlots(tenantId: string, propertyId: string): Promise<GeneratedTourSlot[]> {
     const agents = await storage.getAgents(tenantId, propertyId);
     const settings = await storage.getTenantSettings(tenantId);
@@ -73,6 +91,7 @@ export class AvailabilityEngine {
 
     const schedules: Array<{ agentId?: string; agentName?: string; schedule: Record<string, WorkDaySchedule> }> = [];
 
+    // First try: use each agent's individual work schedule
     if (agents.length > 0) {
       for (const agent of agents) {
         const ws = agent.workSchedule as Record<string, WorkDaySchedule> | null;
@@ -82,6 +101,8 @@ export class AvailabilityEngine {
       }
     }
 
+    // Fallback: if no agents have schedules, use tenant-level business hours.
+    // Slots generated this way have no agentId — any agent can be assigned later.
     if (schedules.length === 0) {
       const bh = settings.businessHours || DEFAULT_BUSINESS_HOURS;
       schedules.push({ schedule: bh as Record<string, WorkDaySchedule> });
@@ -158,6 +179,10 @@ export class AvailabilityEngine {
     return uniqueTimeSlots;
   }
 
+  // Finds the first agent at this property who is (a) working during the
+  // requested time and (b) has no conflicting bookings or active soft locks.
+  // Returns null if no agents are available (booking can still proceed without
+  // an assigned agent — the system will note "agent TBD").
   async findAvailableAgent(tenantId: string, propertyId: string, startTimeUtc: Date, endTimeUtc: Date): Promise<{ agentId: string; agentName: string } | null> {
     const agents = await storage.getAgents(tenantId, propertyId);
     if (agents.length === 0) return null;
@@ -198,6 +223,12 @@ export class AvailabilityEngine {
     return null;
   }
 
+  // Creates a soft lock (temporary hold) on a time slot at a property.
+  // Steps: (1) find an available agent, (2) create an availability_cache entry
+  // with status SOFT_LOCK, (3) create a soft_locks record with TTL.
+  // The lock prevents other negotiations from booking this agent at this time.
+  // TTL is tenant-configurable (default 10 minutes) — if not confirmed, the
+  // lock expires and the slot becomes available again.
   async requestPropertySoftLock(
     tenantId: string,
     prospectId: string,
@@ -215,7 +246,7 @@ export class AvailabilityEngine {
       tenantId,
       propertyId,
       agentId: agent?.agentId || null,
-      unitId: null,
+      unitId: null, // Always null — tours are property-level, not unit-specific
       startTimeUtc,
       endTimeUtc,
       status: "SOFT_LOCK",

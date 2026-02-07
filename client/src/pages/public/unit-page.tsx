@@ -1,3 +1,15 @@
+// ============================================================================
+// PUBLIC UNIT PAGE — Read-Only Unit Details
+// ============================================================================
+// This page displays unit information (photos, amenities, rent, floor plan)
+// to prospects browsing the public portal. It does NOT contain booking forms.
+//
+// Tour scheduling is handled by the AI chatbot. The "Schedule a Tour" button
+// on this page opens the chat widget, which is the primary booking interface.
+// This is by design — the chatbot collects intake preferences (bedrooms,
+// budget, contact info) and books property-level tours with available agents.
+// ============================================================================
+
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";

@@ -1,3 +1,18 @@
+// ============================================================================
+// CHAT WIDGET — Primary Booking Interface (AI-First Design)
+// ============================================================================
+// This is the main way prospects schedule tours. The widget connects to the
+// chatToolsService backend, which uses OpenAI function calling to:
+//   1. Search properties and show unit details
+//   2. Check property-level availability (agent time slots)
+//   3. Collect prospect info (name, phone, email, preferences)
+//   4. Book a property tour with an available agent
+//   5. Send dual notifications (email + SMS to prospect AND agent)
+//
+// The widget appears on all public pages and is triggered from unit pages
+// via the "Schedule a Tour" button.
+// ============================================================================
+
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { MessageCircle, X, Send, Loader2 } from "lucide-react";

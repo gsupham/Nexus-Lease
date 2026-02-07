@@ -1,3 +1,17 @@
+// ============================================================================
+// BOOKING SERVICE
+// ============================================================================
+// Handles the transition from soft lock → confirmed booking. After the chatbot
+// or admin confirms a booking:
+// 1. Validates the soft lock is still active (not expired)
+// 2. Atomically updates the availability entry to BOOKED status
+// 3. Releases any other soft locks the same prospect may hold
+// 4. Enqueues the booking for async PMS write-back (via WriteBackQueue)
+//
+// The PMS sync callback updates the lead conversation state to SYNCED on
+// success, or leaves it in CONFIRMING on failure for retry.
+// ============================================================================
+
 import { storage } from "../storage";
 import { availabilityEngine } from "./availabilityEngine";
 import { writeBackQueue, type PMSAppointment } from "./pmsAdapter";
@@ -73,6 +87,9 @@ export class BookingService {
       };
     }
 
+    // entityId for PMS: prefers unitId if the prospect had a specific unit preference,
+    // otherwise falls back to propertyId. The PMS adapter was renamed from unitId to
+    // entityId during the property-centric migration to be semantically accurate.
     const entityId = availabilityEntry.unitId || availabilityEntry.propertyId || 'unknown';
     const appointment: PMSAppointment = {
       entityId: entityId,

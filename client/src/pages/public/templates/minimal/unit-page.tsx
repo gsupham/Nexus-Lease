@@ -1,3 +1,5 @@
+// Minimal template variant of the public unit page. Read-only unit details —
+// booking happens through the AI chatbot (see chat-widget.tsx).
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "wouter";
 import { Button } from "@/components/ui/button";

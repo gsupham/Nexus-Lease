@@ -1,3 +1,20 @@
+// ============================================================================
+// PMS ADAPTER (Property Management System Integration)
+// ============================================================================
+// Abstracts the connection to external PMS systems (e.g., Yardi, RealPage).
+// Currently uses a MockPMSProvider for development — swap it out for a real
+// adapter when integrating with production PMS.
+//
+// NAMING: "entityId" was previously "unitId" but was renamed during the
+// property-centric migration. Since tours can be either property-level or
+// unit-level depending on the PMS, "entityId" is a generic identifier that
+// could represent either a property or unit in the external system.
+//
+// WriteBackQueue: Confirmed bookings are enqueued for async push to the PMS.
+// Retries up to 3 times with a completion callback that updates the lead
+// conversation's pmsSyncStatus (SYNCED or FAILED).
+// ============================================================================
+
 export interface PMSAppointment {
   entityId: string;
   startTimeUtc: Date;

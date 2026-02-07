@@ -28,6 +28,22 @@ const pool = new pg.Pool({
 
 export const db = drizzle(pool);
 
+// ============================================================================
+// STORAGE INTERFACE & IMPLEMENTATION
+// ============================================================================
+// All database operations go through this interface. Key design notes:
+//
+// - getAppointments uses leftJoin on units because unitId is nullable in
+//   availability_cache (property-level bookings have unitId = null). An
+//   innerJoin would exclude all property-level bookings.
+//
+// - unitId filter in getAppointments is retained for backward compatibility
+//   but most queries will filter by propertyId or agentId instead.
+//
+// - getPropertyWithVacancyCounts uses a single aggregate query (not N+1)
+//   to count vacant/total units per property.
+// ============================================================================
+
 export interface IStorage {
   getTenant(tenantId: string): Promise<Tenant | undefined>;
   updateTenantTemplate(tenantId: string, template: string): Promise<Tenant | undefined>;
@@ -593,6 +609,10 @@ export class DbStorage implements IStorage {
       conditions.push(lte(availabilityCache.endTimeUtc, filters.endTime));
     }
 
+    // leftJoin on units is critical: property-level bookings have unitId = null,
+    // so an innerJoin would silently drop them from results.
+    // leftJoin on properties ensures we always get property name even if
+    // the availability entry lacks a unit reference.
     const baseQuery = db
       .select({
         id: availabilityCache.id,

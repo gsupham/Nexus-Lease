@@ -5,6 +5,18 @@ import { z } from "zod";
 import { DEFAULT_TENANT_ID } from "../services/mockDataService";
 import { startChatSession, processChatMessage } from "../services/chatToolsService";
 
+// ============================================================================
+// PUBLIC ROUTES — Unauthenticated endpoints for the prospect-facing portal
+// ============================================================================
+// These routes serve the public property portal and AI chatbot. No admin auth
+// required. Properties and units are read-only views. Tour scheduling happens
+// exclusively through the chat endpoints (AI-first design).
+//
+// The unit detail endpoint (/units/:id) is read-only — it shows unit info but
+// does NOT have booking forms. Instead, the unit page prompts users to open
+// the chatbot to schedule a tour.
+// ============================================================================
+
 const router = Router();
 
 router.get("/site-config", asyncHandler(async (req: Request, res: Response) => {

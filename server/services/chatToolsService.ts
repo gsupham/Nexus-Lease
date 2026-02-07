@@ -1,3 +1,23 @@
+// ============================================================================
+// CHAT TOOLS SERVICE — AI-First Booking Interface
+// ============================================================================
+// The chatbot is the PRIMARY booking interface for Nexus-Lease. This service
+// connects OpenAI function calling (GPT-4o) to the scheduling engine.
+//
+// Tool chain:
+//   searchProperties → getUnitDetails → checkAvailability → bookTour
+//   (also: lookupBooking, cancelTour, getPortfolioSummary)
+//
+// KEY DESIGN: Availability and booking are PROPERTY-LEVEL. The chatbot checks
+// available agent time slots at a property (not per-unit). The optional
+// "unitIdOfInterest" in bookTour is a preference hint only — it records which
+// unit the prospect liked but does NOT constrain the tour to that unit.
+//
+// DUAL NOTIFICATIONS: On successful booking, immediate email + SMS sent to
+// BOTH the prospect (confirmation) and the assigned agent (prospect details
+// + preferences). Uses Resend for email, Twilio for SMS.
+// ============================================================================
+
 import OpenAI from "openai";
 import { storage } from "../storage";
 import { availabilityEngine } from "./availabilityEngine";
@@ -87,7 +107,7 @@ const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
           prospectEmail: { type: "string", description: "Email address of the prospect" },
           preferredBedrooms: { type: "number", description: "Number of bedrooms the prospect is looking for" },
           preferredBudget: { type: "number", description: "Monthly budget in dollars the prospect mentioned" },
-          unitIdOfInterest: { type: "string", description: "If the prospect expressed interest in a specific unit, include its ID here" },
+          unitIdOfInterest: { type: "string", description: "If the prospect expressed interest in a specific unit, include its ID here" }, // Optional preference — does NOT make the tour unit-specific
         },
         required: ["propertyId", "startTime", "prospectName", "prospectPhone", "prospectEmail"],
       },
@@ -325,7 +345,7 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         source: "WEBSITE_CHAT",
         currentState: "SOFT_LOCKED",
         activePropertyId: propertyId,
-        activeUnitId: unitIdOfInterest || null,
+        activeUnitId: unitIdOfInterest || null, // Stored as a preference hint, not a booking constraint
         preferredBedrooms: preferredBedrooms || null,
         preferredBudget: preferredBudget || null,
         tourStartTime: tourStart,

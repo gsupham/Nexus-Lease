@@ -234,6 +234,10 @@ export async function registerRoutes(
     sendSuccess(res, locks);
   }));
 
+  // --- CALENDAR ENDPOINTS ---
+  // Calendar data is property-centric. The tenant-level calendar aggregates
+  // all properties, while the property-level calendar shows agent bookings
+  // for a single property. Both include active soft locks as "negotiations".
   app.get("/api/calendar/tenant", requireTenant, asyncHandler(async (req, res) => {
     const tenantId = getTenantId(req);
     const startTime = req.query.startTime ? new Date(req.query.startTime as string) : new Date();
@@ -365,6 +369,10 @@ export async function registerRoutes(
     sendSuccess(res, result);
   }));
 
+  // Manual booking accepts propertyId (required) and unitId (optional).
+  // unitId is retained as an optional field for admin workflows where they
+  // might want to note which specific unit the prospect is interested in,
+  // but the booking itself is property-level with an assigned agent.
   const manualBookingSchema = z.object({
     propertyId: z.string(),
     unitId: z.string().optional(),
@@ -457,6 +465,10 @@ export async function registerRoutes(
     sendSuccess(res, { success: true });
   }));
 
+  // Creates a manual availability slot at the property level.
+  // agentId is optional — if provided, the slot is reserved for that agent;
+  // if omitted, any agent can be assigned to a booking in this slot.
+  // unitId is always set to null (property-centric design).
   const createSlotSchema = z.object({
     propertyId: z.string(),
     agentId: z.string().optional(),
@@ -551,6 +563,10 @@ export async function registerRoutes(
     sendSuccess(res, { message: "Disposition updated", disposition: parsed.data.disposition });
   }));
 
+  // Appointments endpoint returns bookings and soft locks with prospect/agent details.
+  // Supports filtering by propertyId, agentId, time range, and status.
+  // unitId filter is retained for backward compatibility but most bookings
+  // will have unitId = null since tours are property-level.
   app.get("/api/appointments", requireTenant, asyncHandler(async (req, res) => {
     const tenantId = getTenantId(req);
     const { propertyId, unitId, agentId, startTime, endTime, status } = req.query;
@@ -647,7 +663,7 @@ export async function registerRoutes(
 
     const parsed = settingsSchema.safeParse(req.body);
     if (!parsed.success) {
-      return sendValidationError(res, formatZodErrors(parsed.error) as any);
+      return sendValidationError(res, formatZodErrors(parsed.error.errors));
     }
 
     const { tenantName, ...settingsUpdate } = parsed.data;
@@ -674,7 +690,7 @@ export async function registerRoutes(
     const schema = z.object({ enabled: z.boolean() });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
-      return sendValidationError(res, formatZodErrors(parsed.error) as any);
+      return sendValidationError(res, formatZodErrors(parsed.error.errors));
     }
 
     const result = await storage.upsertAIToolPermission(tenantId, taskName as string, parsed.data.enabled);
