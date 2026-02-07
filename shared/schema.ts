@@ -33,7 +33,7 @@ export const messageDirectionEnum = pgEnum("message_direction", ["INBOUND", "OUT
 export const pmsSyncStatusEnum = pgEnum("pms_sync_status", ["NOT_APPLICABLE", "PENDING", "SYNCED", "FAILED"]);
 export const agentRoleEnum = pgEnum("agent_role", ["ADMIN", "MANAGER", "AGENT"]);
 export const actorTypeEnum = pgEnum("actor_type", ["AI", "HUMAN"]);
-export const dispositionEnum = pgEnum("disposition", ["NO_AVAILABILITY", "DECLINED", "NO_RESPONSE", "BOOKED"]);
+export const dispositionEnum = pgEnum("disposition", ["NO_AVAILABILITY", "DECLINED", "NO_RESPONSE", "BOOKED", "ESCALATED"]);
 export const userRoleEnum = pgEnum("user_role", ["OWNER", "ADMIN", "MANAGER", "AGENT"]);
 
 export interface BusinessHoursDay {
