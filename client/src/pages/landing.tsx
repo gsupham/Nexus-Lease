@@ -90,6 +90,9 @@ export default function LandingPage() {
         </div>
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24 lg:py-32">
           <div className="max-w-3xl">
+            <h2 className="text-2xl font-bold tracking-tight text-blue-900 mb-4" data-testid="text-nexus-lease-body">
+              NEXUS LEASE
+            </h2>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-100 text-blue-700 text-sm font-medium mb-6">
               <Bot className="h-4 w-4" />
               AI-Powered Property Management
@@ -342,33 +345,33 @@ export default function LandingPage() {
           </div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            <Card className="bg-white/10 border-white/20 backdrop-blur-md hover:bg-white/20 transition-colors" data-testid="card-future-maintenance">
+            <Card className="bg-white/15 border-white/30 backdrop-blur-md hover:bg-white/25 transition-colors" data-testid="card-future-maintenance">
               <CardContent className="p-8">
-                <Wrench className="h-8 w-8 text-blue-300 mb-4" />
-                <h3 className="text-lg font-semibold text-white mb-2">AI Maintenance Requests</h3>
-                <p className="text-white/90">
+                <Wrench className="h-8 w-8 text-blue-200 mb-4 shadow-sm" />
+                <h3 className="text-lg font-bold text-white mb-2 drop-shadow-sm">AI Maintenance Requests</h3>
+                <p className="text-white font-medium leading-relaxed">
                   Tenants describe issues in plain language. AI triages, prioritizes, and
                   dispatches the right vendor — before you even see the ticket.
                 </p>
               </CardContent>
             </Card>
 
-            <Card className="bg-white/10 border-white/20 backdrop-blur-md hover:bg-white/20 transition-colors" data-testid="card-future-parking">
+            <Card className="bg-white/15 border-white/30 backdrop-blur-md hover:bg-white/25 transition-colors" data-testid="card-future-parking">
               <CardContent className="p-8">
-                <Car className="h-8 w-8 text-indigo-300 mb-4" />
-                <h3 className="text-lg font-semibold text-white mb-2">Parking Logistics</h3>
-                <p className="text-white/90">
+                <Car className="h-8 w-8 text-indigo-200 mb-4 shadow-sm" />
+                <h3 className="text-lg font-bold text-white mb-2 drop-shadow-sm">Parking Logistics</h3>
+                <p className="text-white font-medium leading-relaxed">
                   Manage parking assignments, guest passes, and violations with AI assistance.
                   Handle complaints and reassignments without the headache.
                 </p>
               </CardContent>
             </Card>
 
-            <Card className="bg-white/10 border-white/20 backdrop-blur-md hover:bg-white/20 transition-colors" data-testid="card-future-packages">
+            <Card className="bg-white/15 border-white/30 backdrop-blur-md hover:bg-white/25 transition-colors" data-testid="card-future-packages">
               <CardContent className="p-8">
-                <Package className="h-8 w-8 text-purple-300 mb-4" />
-                <h3 className="text-lg font-semibold text-white mb-2">Package Management</h3>
-                <p className="text-white/90">
+                <Package className="h-8 w-8 text-purple-200 mb-4 shadow-sm" />
+                <h3 className="text-lg font-bold text-white mb-2 drop-shadow-sm">Package Management</h3>
+                <p className="text-white font-medium leading-relaxed">
                   Automated package logging, tenant notifications, and pickup tracking.
                   No more overflowing mailrooms or missing deliveries.
                 </p>
