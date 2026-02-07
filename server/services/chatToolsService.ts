@@ -1,8 +1,9 @@
 // ============================================================================
-// CHAT TOOLS SERVICE — AI-First Booking Interface
+// CHAT TOOLS SERVICE — Website Chat AI Interface
 // ============================================================================
-// The chatbot is the PRIMARY booking interface for Nexus-Lease. This service
-// connects OpenAI function calling (GPT-4o) to the scheduling engine.
+// Handles the website chat widget's AI interactions. This service connects
+// OpenAI function calling (GPT-4o) to the scheduling engine for the chat
+// channel specifically.
 //
 // Tool chain:
 //   searchProperties → getUnitDetails → checkAvailability → bookTour
@@ -16,6 +17,13 @@
 // DUAL NOTIFICATIONS: On successful booking, immediate email + SMS sent to
 // BOTH the prospect (confirmation) and the assigned agent (prospect details
 // + preferences). Uses Resend for email, Twilio for SMS.
+//
+// MIGRATION NOTE: The AI logic and tool definitions in this file are
+// duplicated in conversationHandler.ts (the unified multi-channel handler).
+// SMS already routes through the unified handler. Website chat migration to
+// conversationHandler.ts is planned — at that point this file's AI logic
+// becomes dead code, though startChatSession() may still be needed for
+// session initialization.
 // ============================================================================
 
 import OpenAI from "openai";

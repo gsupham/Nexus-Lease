@@ -1,3 +1,35 @@
+// ============================================================================
+// UNIFIED CONVERSATION HANDLER — Multi-Channel AI Brain
+// ============================================================================
+// Single entry point for processing inbound prospect messages from ANY channel
+// (SMS, email, website chat). Replaces the old per-channel approach where
+// aiCoordinator.ts handled SMS and chatToolsService.ts handled chat separately.
+//
+// Architecture:
+//   Channel Adapter → normalizeInbound() → InboundMessage
+//   InboundMessage  → handleInboundMessage() → OutboundMessage
+//   OutboundMessage  → Channel Adapter → sendOutbound()
+//
+// The handler: looks up/creates the lead conversation, logs inbound message,
+// runs the message through the AI brain (OpenAI function calling with 7 tools),
+// detects escalation (keyword + AI response analysis), logs outbound message,
+// and returns the response for the adapter to deliver.
+//
+// ADDING A NEW CHANNEL:
+//   1. Create a new adapter implementing ChannelAdapter (see smsChannelAdapter.ts)
+//   2. Wire the inbound webhook route to call adapter.normalizeInbound() then
+//      handleInboundMessage(), then adapter.sendOutbound()
+//   3. No changes needed to this file — the handler is channel-agnostic
+//
+// ESCALATION: Two-layer detection:
+//   - Prospect keywords (e.g. "speak to a human", "lawyer", "emergency")
+//   - AI response analysis (when AI says "connect you with a team member")
+//   Escalated conversations get ESCALATED disposition persisted in DB.
+//
+// NOTE: chatToolsService.ts still handles website chat directly (not through
+// this handler yet). Chat migration to this unified handler is planned.
+// ============================================================================
+
 import OpenAI from "openai";
 import { storage } from "../storage";
 import { availabilityEngine } from "./availabilityEngine";

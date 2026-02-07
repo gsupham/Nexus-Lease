@@ -1,3 +1,16 @@
+// ============================================================================
+// SMS CHANNEL ADAPTER — Twilio ↔ Unified Handler Bridge
+// ============================================================================
+// Thin adapter that translates between Twilio's webhook payload format and
+// the unified InboundMessage/OutboundMessage types used by conversationHandler.
+//
+// normalizeInbound(): Twilio POST body → InboundMessage
+// sendOutbound(): OutboundMessage → Twilio SMS via twilioClient.sendSMS()
+//
+// This adapter does NOT handle Twilio signature validation — that stays in
+// the route (smsRoutes.ts) since it's transport-level security.
+// ============================================================================
+
 import type { ChannelAdapter, InboundMessage, OutboundMessage } from "./conversationHandler";
 import { sendSMS } from "./twilioClient";
 

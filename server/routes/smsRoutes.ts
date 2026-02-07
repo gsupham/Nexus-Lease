@@ -1,3 +1,13 @@
+// ============================================================================
+// SMS ROUTES — Twilio Webhook Endpoints
+// ============================================================================
+// Inbound flow: Twilio POST → validate signature → smsAdapter.normalizeInbound()
+//   → handleInboundMessage() (unified AI handler) → smsAdapter.sendOutbound()
+//
+// This route handles transport-level concerns (Twilio signature validation,
+// TwiML response format). All business logic lives in conversationHandler.ts.
+// ============================================================================
+
 import type { Express, Request, Response } from "express";
 import twilio from "twilio";
 import { getTwilioAuthToken } from "../services/twilioClient";
