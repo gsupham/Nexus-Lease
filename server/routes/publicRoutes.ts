@@ -4,6 +4,7 @@ import { sendSuccess, sendNotFound, sendError, sendValidationError, asyncHandler
 import { z } from "zod";
 import { DEFAULT_TENANT_ID } from "../services/mockDataService";
 import { startChatSession, processChatMessage } from "../services/chatToolsService";
+import { insertContactSubmissionSchema } from "@shared/schema";
 
 // ============================================================================
 // PUBLIC ROUTES — Unauthenticated endpoints for the prospect-facing portal
@@ -138,6 +139,16 @@ router.post("/chat/message", asyncHandler(async (req: Request, res: Response) =>
   const { sessionId, message } = parsed.data;
   const result = await processChatMessage(sessionId, message);
   sendSuccess(res, result);
+}));
+
+router.post("/contact", asyncHandler(async (req: Request, res: Response) => {
+  const parsed = insertContactSubmissionSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return sendValidationError(res, formatZodErrors(parsed.error.errors));
+  }
+
+  const submission = await storage.createContactSubmission(parsed.data);
+  sendSuccess(res, { id: submission.id });
 }));
 
 export default router;

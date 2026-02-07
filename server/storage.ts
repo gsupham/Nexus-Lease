@@ -10,9 +10,10 @@ import {
   type Tenant,
   type ChatSession, type InsertChatSession,
   type AIToolPermission, type InsertAIToolPermission,
+  type ContactSubmission, type InsertContactSubmission,
   type TenantSettings,
   DEFAULT_TENANT_SETTINGS,
-  properties, units, agents, availabilityCache, softLocks, leadConversations, messages, actionLogs, tenants, chatSessions, aiToolPermissions
+  properties, units, agents, availabilityCache, softLocks, leadConversations, messages, actionLogs, tenants, chatSessions, aiToolPermissions, contactSubmissions
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
@@ -133,6 +134,8 @@ export interface IStorage {
   getAIToolPermissions(tenantId: string): Promise<AIToolPermission[]>;
   getAIToolPermission(tenantId: string, taskName: string): Promise<AIToolPermission | undefined>;
   upsertAIToolPermission(tenantId: string, taskName: string, enabled: boolean): Promise<AIToolPermission>;
+
+  createContactSubmission(submission: InsertContactSubmission): Promise<ContactSubmission>;
   
   getAppointments(tenantId: string, filters?: { 
     propertyId?: string; 
@@ -880,6 +883,11 @@ export class DbStorage implements IStorage {
       taskName,
       enabled: enabled ? "true" : "false",
     }).returning();
+    return result;
+  }
+
+  async createContactSubmission(submission: InsertContactSubmission): Promise<ContactSubmission> {
+    const [result] = await db.insert(contactSubmissions).values(submission).returning();
     return result;
   }
 }

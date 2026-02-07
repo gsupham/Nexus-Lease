@@ -371,3 +371,16 @@ export type ChatSession = typeof chatSessions.$inferSelect;
 
 export type InsertAIToolPermission = z.infer<typeof insertAIToolPermissionSchema>;
 export type AIToolPermission = typeof aiToolPermissions.$inferSelect;
+
+export const contactSubmissions = pgTable("contact_submissions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name").notNull(),
+  email: varchar("email").notNull(),
+  company: varchar("company"),
+  message: text("message").notNull(),
+  createdAt: timestamptz("created_at").defaultNow().notNull(),
+});
+
+export const insertContactSubmissionSchema = createInsertSchema(contactSubmissions).omit({ id: true, createdAt: true });
+export type InsertContactSubmission = z.infer<typeof insertContactSubmissionSchema>;
+export type ContactSubmission = typeof contactSubmissions.$inferSelect;

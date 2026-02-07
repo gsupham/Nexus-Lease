@@ -7,6 +7,7 @@ import { AuthProvider } from "@/hooks/useAuth";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Layout } from "@/components/layout";
 import LoginPage from "@/pages/login";
+import LandingPage from "@/pages/landing";
 import Dashboard from "@/pages/dashboard";
 import Properties from "@/pages/properties";
 import PropertyDetail from "@/pages/property-detail";
@@ -51,6 +52,7 @@ function App() {
         <TooltipProvider>
           <Toaster />
           <Switch>
+            <Route path="/landing" component={LandingPage} />
             <Route path="/login" component={LoginPage} />
             <Route path="/p" component={PublicPropertyListWrapper} />
             <Route path="/p/:id" component={PublicPropertyPageWrapper} />
