@@ -90,7 +90,7 @@ export default function LandingPage() {
         </div>
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24 lg:py-32">
           <div className="max-w-3xl">
-            <h2 className="text-2xl font-bold tracking-tight text-blue-900 mb-4" data-testid="text-nexus-lease-body">
+            <h2 className="text-5xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-blue-900 mb-6" data-testid="text-nexus-lease-body">
               NEXUS LEASE
             </h2>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-100 text-blue-700 text-sm font-medium mb-6">
@@ -141,7 +141,7 @@ export default function LandingPage() {
           </div>
 
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-            <Card className="border-0 shadow-md hover:shadow-lg transition-shadow" data-testid="card-feature-scheduling">
+            <Card className="border border-gray-200 bg-white shadow-md hover:shadow-lg transition-shadow" data-testid="card-feature-scheduling">
               <CardContent className="p-8">
                 <div className="h-12 w-12 rounded-xl bg-blue-100 flex items-center justify-center mb-5">
                   <Calendar className="h-6 w-6 text-blue-600" />
@@ -154,7 +154,7 @@ export default function LandingPage() {
               </CardContent>
             </Card>
 
-            <Card className="border-0 shadow-md hover:shadow-lg transition-shadow" data-testid="card-feature-chatbot">
+            <Card className="border border-gray-200 bg-white shadow-md hover:shadow-lg transition-shadow" data-testid="card-feature-chatbot">
               <CardContent className="p-8">
                 <div className="h-12 w-12 rounded-xl bg-indigo-100 flex items-center justify-center mb-5">
                   <MessageSquare className="h-6 w-6 text-indigo-600" />
@@ -167,7 +167,7 @@ export default function LandingPage() {
               </CardContent>
             </Card>
 
-            <Card className="border-0 shadow-md hover:shadow-lg transition-shadow" data-testid="card-feature-double-booking">
+            <Card className="border border-gray-200 bg-white shadow-md hover:shadow-lg transition-shadow" data-testid="card-feature-double-booking">
               <CardContent className="p-8">
                 <div className="h-12 w-12 rounded-xl bg-emerald-100 flex items-center justify-center mb-5">
                   <Shield className="h-6 w-6 text-emerald-600" />
@@ -180,7 +180,7 @@ export default function LandingPage() {
               </CardContent>
             </Card>
 
-            <Card className="border-0 shadow-md hover:shadow-lg transition-shadow" data-testid="card-feature-notifications">
+            <Card className="border border-gray-200 bg-white shadow-md hover:shadow-lg transition-shadow" data-testid="card-feature-notifications">
               <CardContent className="p-8">
                 <div className="h-12 w-12 rounded-xl bg-amber-100 flex items-center justify-center mb-5">
                   <Phone className="h-6 w-6 text-amber-600" />
@@ -193,7 +193,7 @@ export default function LandingPage() {
               </CardContent>
             </Card>
 
-            <Card className="border-0 shadow-md hover:shadow-lg transition-shadow" data-testid="card-feature-superpower">
+            <Card className="border border-gray-200 bg-white shadow-md hover:shadow-lg transition-shadow" data-testid="card-feature-superpower">
               <CardContent className="p-8">
                 <div className="h-12 w-12 rounded-xl bg-purple-100 flex items-center justify-center mb-5">
                   <Users className="h-6 w-6 text-purple-600" />
@@ -206,7 +206,7 @@ export default function LandingPage() {
               </CardContent>
             </Card>
 
-            <Card className="border-0 shadow-md hover:shadow-lg transition-shadow" data-testid="card-feature-analytics">
+            <Card className="border border-gray-200 bg-white shadow-md hover:shadow-lg transition-shadow" data-testid="card-feature-analytics">
               <CardContent className="p-8">
                 <div className="h-12 w-12 rounded-xl bg-rose-100 flex items-center justify-center mb-5">
                   <BarChart3 className="h-6 w-6 text-rose-600" />
