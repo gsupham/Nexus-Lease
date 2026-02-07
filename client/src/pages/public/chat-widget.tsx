@@ -87,13 +87,90 @@ export function ChatWidget() {
     }
   };
 
-  const formatMessage = (content: string) => {
-    return content.split("\n").map((line, i) => (
-      <span key={i}>
-        {line}
-        {i < content.split("\n").length - 1 && <br />}
-      </span>
-    ));
+  const renderInlineFormatting = (text: string, keyPrefix: string) => {
+    const parts: React.ReactNode[] = [];
+    let remaining = text;
+    let partIndex = 0;
+
+    while (remaining.length > 0) {
+      const boldMatch = remaining.match(/\*\*(.+?)\*\*/);
+      if (boldMatch && boldMatch.index !== undefined) {
+        if (boldMatch.index > 0) {
+          parts.push(<span key={`${keyPrefix}-${partIndex++}`}>{remaining.slice(0, boldMatch.index)}</span>);
+        }
+        parts.push(<strong key={`${keyPrefix}-${partIndex++}`} className="font-semibold">{boldMatch[1]}</strong>);
+        remaining = remaining.slice(boldMatch.index + boldMatch[0].length);
+      } else {
+        parts.push(<span key={`${keyPrefix}-${partIndex++}`}>{remaining}</span>);
+        break;
+      }
+    }
+    return parts;
+  };
+
+  const formatMessage = (content: string, role: "user" | "assistant") => {
+    if (role === "user") {
+      return <span>{content}</span>;
+    }
+
+    const lines = content.split("\n");
+    const elements: React.ReactNode[] = [];
+    let listItems: React.ReactNode[] = [];
+    let listType: "ul" | "ol" | null = null;
+    let lineIndex = 0;
+
+    const flushList = () => {
+      if (listItems.length > 0 && listType) {
+        const ListTag = listType;
+        const className = listType === "ul"
+          ? "list-disc pl-4 my-1 space-y-0.5"
+          : "list-decimal pl-4 my-1 space-y-0.5";
+        elements.push(<ListTag key={`list-${lineIndex}`} className={className}>{listItems}</ListTag>);
+        listItems = [];
+        listType = null;
+      }
+    };
+
+    for (const line of lines) {
+      lineIndex++;
+      const trimmed = line.trim();
+
+      if (!trimmed) {
+        flushList();
+        elements.push(<div key={`br-${lineIndex}`} className="h-1.5" />);
+        continue;
+      }
+
+      const bulletMatch = trimmed.match(/^[-•]\s+(.+)/);
+      if (bulletMatch) {
+        if (listType !== "ul") flushList();
+        listType = "ul";
+        listItems.push(<li key={`li-${lineIndex}`}>{renderInlineFormatting(bulletMatch[1], `li-${lineIndex}`)}</li>);
+        continue;
+      }
+
+      const numberedMatch = trimmed.match(/^(\d+)[.)]\s+(.+)/);
+      if (numberedMatch) {
+        if (listType !== "ol") flushList();
+        listType = "ol";
+        listItems.push(<li key={`li-${lineIndex}`}>{renderInlineFormatting(numberedMatch[2], `li-${lineIndex}`)}</li>);
+        continue;
+      }
+
+      flushList();
+
+      if (trimmed.startsWith("### ")) {
+        elements.push(<p key={`h-${lineIndex}`} className="font-semibold text-xs uppercase tracking-wide text-gray-500 mt-2 mb-0.5">{trimmed.slice(4)}</p>);
+      } else if (trimmed.startsWith("## ") || trimmed.startsWith("# ")) {
+        const headerText = trimmed.replace(/^#+\s+/, "");
+        elements.push(<p key={`h-${lineIndex}`} className="font-bold mt-1.5 mb-0.5">{headerText}</p>);
+      } else {
+        elements.push(<p key={`p-${lineIndex}`} className="my-0.5">{renderInlineFormatting(trimmed, `p-${lineIndex}`)}</p>);
+      }
+    }
+
+    flushList();
+    return <div className="chat-formatted">{elements}</div>;
   };
 
   if (!isOpen) {
@@ -148,7 +225,7 @@ export function ChatWidget() {
                   : "bg-white text-gray-800 border border-gray-200 rounded-bl-md shadow-sm"
               }`}
             >
-              {formatMessage(msg.content)}
+              {formatMessage(msg.content, msg.role)}
             </div>
           </div>
         ))}
