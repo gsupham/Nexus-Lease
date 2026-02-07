@@ -12,7 +12,7 @@ export const aiTaskRegistry: Record<string, AITaskDefinition> = {
   SEARCH_PROPERTIES: {
     taskName: "SEARCH_PROPERTIES",
     displayName: "Search Properties",
-    description: "Search for available rental units by location, bedrooms, and budget",
+    description: "Search for available rental properties by location, bedrooms, and budget",
     category: "search",
     defaultEnabled: true,
     actionRegistryKeys: ["OFFER_UNITS"],
@@ -30,7 +30,7 @@ export const aiTaskRegistry: Record<string, AITaskDefinition> = {
   CHECK_AVAILABILITY: {
     taskName: "CHECK_AVAILABILITY",
     displayName: "Check Availability",
-    description: "Check available tour time slots for a specific unit",
+    description: "Check available tour time slots for a property",
     category: "scheduling",
     defaultEnabled: true,
     actionRegistryKeys: [],
@@ -39,11 +39,11 @@ export const aiTaskRegistry: Record<string, AITaskDefinition> = {
   BOOK_TOUR: {
     taskName: "BOOK_TOUR",
     displayName: "Book Tours",
-    description: "Book tour appointments with a 10-minute soft lock hold",
+    description: "Book property tour appointments with a 10-minute soft lock hold",
     category: "scheduling",
     defaultEnabled: true,
     actionRegistryKeys: ["CREATE_SOFT_LOCK"],
-    disabledMessage: "I'm not able to book tours directly. Please contact our leasing office or use the scheduling form on the unit page.",
+    disabledMessage: "I'm not able to book tours directly. Please contact our leasing office to schedule a visit.",
   },
   LOOKUP_BOOKING: {
     taskName: "LOOKUP_BOOKING",

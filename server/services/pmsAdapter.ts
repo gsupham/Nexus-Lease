@@ -1,5 +1,5 @@
 export interface PMSAppointment {
-  unitId: string;
+  entityId: string;
   startTimeUtc: Date;
   endTimeUtc: Date;
   prospectName?: string;
@@ -10,7 +10,7 @@ export interface PMSAppointment {
 export interface PMSAdapter {
   name: string;
   pushAppointment(appointment: PMSAppointment): Promise<boolean>;
-  fetchBlockedSlots(unitId: string, startDate: Date, endDate: Date): Promise<PMSAppointment[]>;
+  fetchBlockedSlots(entityId: string, startDate: Date, endDate: Date): Promise<PMSAppointment[]>;
 }
 
 export class MockPMSProvider implements PMSAdapter {
@@ -19,7 +19,7 @@ export class MockPMSProvider implements PMSAdapter {
 
   async pushAppointment(appointment: PMSAppointment): Promise<boolean> {
     console.log(`[MockPMS] 📤 Pushing appointment to PMS:`, {
-      unitId: appointment.unitId,
+      entityId: appointment.entityId,
       startTime: appointment.startTimeUtc.toISOString(),
       prospectName: appointment.prospectName,
     });
@@ -29,17 +29,17 @@ export class MockPMSProvider implements PMSAdapter {
       return false;
     }
 
-    const unitAppointments = this.appointments.get(appointment.unitId) || [];
-    unitAppointments.push(appointment);
-    this.appointments.set(appointment.unitId, unitAppointments);
+    const entityAppointments = this.appointments.get(appointment.entityId) || [];
+    entityAppointments.push(appointment);
+    this.appointments.set(appointment.entityId, entityAppointments);
 
     console.log(`[MockPMS] ✅ Appointment successfully written to PMS`);
     return true;
   }
 
-  async fetchBlockedSlots(unitId: string, startDate: Date, endDate: Date): Promise<PMSAppointment[]> {
-    const unitAppointments = this.appointments.get(unitId) || [];
-    return unitAppointments.filter(
+  async fetchBlockedSlots(entityId: string, startDate: Date, endDate: Date): Promise<PMSAppointment[]> {
+    const entityAppointments = this.appointments.get(entityId) || [];
+    return entityAppointments.filter(
       appt =>
         appt.startTimeUtc >= startDate &&
         appt.endTimeUtc <= endDate
@@ -50,7 +50,7 @@ export class MockPMSProvider implements PMSAdapter {
 export interface WriteBackQueueItem {
   id: string;
   prospectId: string;
-  unitId: string;
+  entityId: string;
   appointment: PMSAppointment;
   attempts: number;
   maxAttempts: number;
@@ -58,7 +58,7 @@ export interface WriteBackQueueItem {
   lastAttemptAt?: Date;
 }
 
-export type SyncCompletionCallback = (prospectId: string, unitId: string, success: boolean) => Promise<void>;
+export type SyncCompletionCallback = (prospectId: string, entityId: string, success: boolean) => Promise<void>;
 
 export class WriteBackQueue {
   private queue: Map<string, WriteBackQueueItem> = new Map();
@@ -74,12 +74,12 @@ export class WriteBackQueue {
     this.onComplete = callback;
   }
 
-  enqueue(prospectId: string, unitId: string, appointment: PMSAppointment): string {
+  enqueue(prospectId: string, entityId: string, appointment: PMSAppointment): string {
     const id = `wbq_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     const item: WriteBackQueueItem = {
       id,
       prospectId,
-      unitId,
+      entityId,
       appointment,
       attempts: 0,
       maxAttempts: 3,
@@ -102,7 +102,7 @@ export class WriteBackQueue {
 
     console.log(`[WriteBackQueue] ⚙️  Processing ${this.queue.size} items...`);
 
-    for (const [id, item] of this.queue.entries()) {
+    for (const [id, item] of Array.from(this.queue.entries())) {
       if (item.attempts >= item.maxAttempts) {
         console.log(`[WriteBackQueue] ⛔ Max attempts reached for ${id}, removing from queue`);
         this.queue.delete(id);
@@ -118,18 +118,18 @@ export class WriteBackQueue {
           console.log(`[WriteBackQueue] ✅ Successfully pushed ${id} to ${this.adapter.name}`);
           this.queue.delete(id);
           if (this.onComplete) {
-            await this.onComplete(item.prospectId, item.unitId, true);
+            await this.onComplete(item.prospectId, item.entityId, true);
           }
         } else {
           console.log(`[WriteBackQueue] ⚠️  Push failed for ${id}, attempt ${item.attempts}/${item.maxAttempts}`);
           if (item.attempts >= item.maxAttempts && this.onComplete) {
-            await this.onComplete(item.prospectId, item.unitId, false);
+            await this.onComplete(item.prospectId, item.entityId, false);
           }
         }
       } catch (error) {
         console.error(`[WriteBackQueue] ❌ Error processing ${id}:`, error);
         if (item.attempts >= item.maxAttempts && this.onComplete) {
-          await this.onComplete(item.prospectId, item.unitId, false);
+          await this.onComplete(item.prospectId, item.entityId, false);
         }
       }
     }
@@ -144,7 +144,7 @@ export class WriteBackQueue {
       items: Array.from(this.queue.values()).map(item => ({
         id: item.id,
         prospectId: item.prospectId,
-        unitId: item.unitId,
+        entityId: item.entityId,
         attempts: item.attempts,
         maxAttempts: item.maxAttempts,
         createdAt: item.createdAt,

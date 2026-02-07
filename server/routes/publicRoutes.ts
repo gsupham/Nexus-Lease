@@ -3,7 +3,6 @@ import { storage } from "../storage";
 import { sendSuccess, sendNotFound, sendError, sendValidationError, asyncHandler, formatZodErrors } from "../lib/apiHelpers";
 import { z } from "zod";
 import { DEFAULT_TENANT_ID } from "../services/mockDataService";
-import { availabilityEngine } from "../services/availabilityEngine";
 import { startChatSession, processChatMessage } from "../services/chatToolsService";
 
 const router = Router();
@@ -22,22 +21,20 @@ router.get("/site-config", asyncHandler(async (req: Request, res: Response) => {
 
 router.get("/properties", asyncHandler(async (req: Request, res: Response) => {
   const tenantId = (req.query.tenantId as string) || DEFAULT_TENANT_ID;
-  const properties = await storage.getPublishedProperties(tenantId);
+  const propertiesWithCounts = await storage.getPropertyWithVacancyCounts(tenantId);
   
-  const publicProperties = await Promise.all(properties.map(async p => {
-    const units = await storage.getPublishedUnitsForProperty(p.id);
-    const vacantCount = units.filter(u => u.status === "Vacant").length;
-    return {
+  const publicProperties = propertiesWithCounts
+    .filter(p => p.isPublished === "true")
+    .map(p => ({
       id: p.id,
       name: p.name,
       address: p.address,
       headline: p.headline,
       publicDescription: p.publicDescription,
       photos: p.photos || [],
-      vacantCount,
-      totalUnits: units.length,
-    };
-  }));
+      vacantCount: p.vacantCount,
+      totalUnits: p.totalCount,
+    }));
   
   sendSuccess(res, publicProperties);
 }));
@@ -109,93 +106,6 @@ router.get("/units/:id", asyncHandler(async (req: Request, res: Response) => {
   sendSuccess(res, publicUnit);
 }));
 
-router.get("/units/:id/availability", asyncHandler(async (req: Request, res: Response) => {
-  const unitId = req.params.id as string;
-  const unit = await storage.getPublishedUnitById(unitId);
-  if (!unit) {
-    return sendNotFound(res, "Unit");
-  }
-
-  const generatedSlots = await availabilityEngine.generateTourSlots(unit.tenantId, unit.propertyId);
-
-  const publicSlots = generatedSlots.map((slot, index) => ({
-    id: `generated_${index}_${slot.startTime.getTime()}`,
-    startTimeUtc: slot.startTime.toISOString(),
-    endTimeUtc: slot.endTime.toISOString(),
-  }));
-
-  sendSuccess(res, publicSlots);
-}));
-
-const bookTourSchema = z.object({
-  startTime: z.string().min(1, "Please select a time slot"),
-  prospectName: z.string().min(1, "Name is required"),
-  prospectPhone: z.string().min(1, "Phone number is required"),
-  prospectEmail: z.string().email("Valid email is required"),
-});
-
-router.post("/units/:id/book-tour", asyncHandler(async (req: Request, res: Response) => {
-  const unitId = req.params.id as string;
-  const unit = await storage.getPublishedUnitById(unitId);
-  if (!unit) {
-    return sendNotFound(res, "Unit");
-  }
-
-  const parsed = bookTourSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return sendValidationError(res, formatZodErrors(parsed.error));
-  }
-
-  const { startTime: startTimeStr, prospectName, prospectPhone, prospectEmail } = parsed.data;
-
-  const tourStart = new Date(startTimeStr);
-  if (isNaN(tourStart.getTime())) {
-    return sendError(res, "Invalid start time format", 400);
-  }
-  const tourEnd = new Date(tourStart.getTime() + 60 * 60 * 1000);
-
-  const generatedSlots = await availabilityEngine.generateTourSlots(unit.tenantId, unit.propertyId);
-  const matchingSlot = generatedSlots.find(s =>
-    Math.abs(s.startTime.getTime() - tourStart.getTime()) < 60000
-  );
-  if (!matchingSlot) {
-    return sendError(res, "This time slot is no longer available. Please refresh and try again.", 409);
-  }
-
-  const prospectId = `prospect_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-
-  const lockResult = await availabilityEngine.requestPropertySoftLock(
-    unit.tenantId,
-    prospectId,
-    unit.propertyId,
-    tourStart,
-    tourEnd,
-  );
-
-  if (!lockResult.success) {
-    return sendError(res, lockResult.reason || "Unable to reserve this time slot", 409);
-  }
-
-  await storage.createOrUpdateLeadConversation({
-    tenantId: unit.tenantId,
-    prospectId,
-    prospectName,
-    prospectPhone,
-    prospectEmail,
-    source: "WALK_IN",
-    currentState: "SOFT_LOCKED",
-    activePropertyId: unit.propertyId,
-    activeUnitId: unitId,
-  });
-
-  sendSuccess(res, {
-    success: true,
-    lockId: lockResult.lockId,
-    expiresAt: lockResult.expiresAt,
-    message: `Tour scheduled! Your appointment is held for 10 minutes while we confirm.`,
-  }, 201);
-}));
-
 router.post("/chat/start", asyncHandler(async (req: Request, res: Response) => {
   const tenantId = (req.body.tenantId as string) || DEFAULT_TENANT_ID;
   const result = await startChatSession(tenantId);
@@ -210,7 +120,7 @@ const chatMessageSchema = z.object({
 router.post("/chat/message", asyncHandler(async (req: Request, res: Response) => {
   const parsed = chatMessageSchema.safeParse(req.body);
   if (!parsed.success) {
-    return sendValidationError(res, formatZodErrors(parsed.error) as any);
+    return sendValidationError(res, formatZodErrors(parsed.error.errors));
   }
 
   const { sessionId, message } = parsed.data;

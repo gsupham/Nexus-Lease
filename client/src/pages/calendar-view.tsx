@@ -26,13 +26,6 @@ interface Property {
   totalCount: number;
 }
 
-interface Unit {
-  id: string;
-  propertyId: string;
-  unitNumber: string;
-  status: "Vacant" | "Occupied" | "Notice";
-}
-
 interface Appointment {
   id: string;
   unitId: string | null;
@@ -157,15 +150,6 @@ export default function CalendarView() {
     },
   });
 
-  const { data: allUnits } = useQuery<Unit[]>({
-    queryKey: ["allUnits"],
-    queryFn: async () => {
-      const res = await fetch("/api/units");
-      if (!res.ok) throw new Error("Failed to fetch units");
-      return res.json();
-    },
-  });
-
   const { data: calendarData, refetch: refetchCalendar } = useQuery<{
     availability: AvailabilityEntry[];
     negotiations: ActiveNegotiation[];
@@ -218,7 +202,6 @@ export default function CalendarView() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["properties"] });
-      queryClient.invalidateQueries({ queryKey: ["allUnits"] });
       queryClient.invalidateQueries({ queryKey: ["tenantCalendar"] });
       toast.success("Mock data seeded successfully");
     },
@@ -353,16 +336,6 @@ export default function CalendarView() {
   const days = Array.from({ length: 14 }, (_, i) => addDays(startOfDay(selectedDate), i));
   const hours = Array.from({ length: 10 }, (_, i) => i + 8);
 
-  const getUnitProperty = (unitId: string) => {
-    const unit = allUnits?.find(u => u.id === unitId);
-    return unit?.propertyId || null;
-  };
-
-  const getUnitNumber = (unitId: string) => {
-    const unit = allUnits?.find(u => u.id === unitId);
-    return unit?.unitNumber || "?";
-  };
-
   const getPropertyName = (propertyId: string) => {
     const prop = properties?.find(p => p.id === propertyId);
     return prop?.name || "?";
@@ -375,26 +348,23 @@ export default function CalendarView() {
     const results: Array<{
       propertyId: string;
       propertyName: string;
-      unitId: string;
+      unitId: null;
       unitNumber: string;
       status: "AVAILABLE" | "SOFT_LOCK" | "BOOKED" | "PMS_BLOCKED";
       slotId: string | null;
       lockId: string | null;
       expiresAt: string | null;
       prospectId: string | null;
+      agentId: string | null;
     }> = [];
 
-    if (!allUnits || !calendarData) return results;
+    if (!properties || !calendarData) return results;
 
-    const visibleUnitIds = new Set(
-      allUnits.filter(u => visibleProperties.has(u.propertyId)).map(u => u.id)
-    );
-
-    for (const unit of allUnits) {
-      if (!visibleUnitIds.has(unit.id)) continue;
+    for (const prop of properties) {
+      if (!visibleProperties.has(prop.id)) continue;
 
       const negotiation = calendarData.negotiations?.find(n => {
-        if (n.propertyId !== unit.propertyId) return false;
+        if (n.propertyId !== prop.id) return false;
         const nStart = new Date(n.startTimeUtc);
         const nEnd = addHours(nStart, 1);
         return slotStart < nEnd && slotEnd > nStart && new Date(n.expiresAtUtc) > new Date();
@@ -402,21 +372,22 @@ export default function CalendarView() {
 
       if (negotiation) {
         results.push({
-          propertyId: unit.propertyId,
-          propertyName: getPropertyName(unit.propertyId),
-          unitId: unit.id,
-          unitNumber: unit.unitNumber,
+          propertyId: prop.id,
+          propertyName: prop.name,
+          unitId: null,
+          unitNumber: '',
           status: "SOFT_LOCK",
           slotId: negotiation.slotId,
           lockId: negotiation.id,
           expiresAt: negotiation.expiresAtUtc,
           prospectId: negotiation.prospectId,
+          agentId: negotiation.agentId || null,
         });
         continue;
       }
 
       const availability = calendarData.availability?.find(a => {
-        if (a.propertyId !== unit.propertyId) return false;
+        if (a.propertyId !== prop.id) return false;
         const aStart = new Date(a.startTimeUtc);
         const aEnd = new Date(a.endTimeUtc);
         return slotStart < aEnd && slotEnd > aStart;
@@ -425,27 +396,29 @@ export default function CalendarView() {
       if (availability) {
         if (availability.status === "SOFT_LOCK") {
           results.push({
-            propertyId: unit.propertyId,
-            propertyName: getPropertyName(unit.propertyId),
-            unitId: unit.id,
-            unitNumber: unit.unitNumber,
+            propertyId: prop.id,
+            propertyName: prop.name,
+            unitId: null,
+            unitNumber: '',
             status: "SOFT_LOCK",
             slotId: availability.id,
             lockId: availability.id,
             expiresAt: availability.lockExpiresAt,
             prospectId: null,
+            agentId: availability.agentId || null,
           });
         } else {
           results.push({
-            propertyId: unit.propertyId,
-            propertyName: getPropertyName(unit.propertyId),
-            unitId: unit.id,
-            unitNumber: unit.unitNumber,
+            propertyId: prop.id,
+            propertyName: prop.name,
+            unitId: null,
+            unitNumber: '',
             status: availability.status,
             slotId: availability.id,
             lockId: null,
             expiresAt: null,
             prospectId: null,
+            agentId: availability.agentId || null,
           });
         }
       }
@@ -656,10 +629,10 @@ export default function CalendarView() {
                               style={entry.status === "SOFT_LOCK" ? {
                                 backgroundImage: "repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(0,0,0,0.15) 3px, rgba(0,0,0,0.15) 6px)"
                               } : {}}
-                              title={`${entry.propertyName} - Unit ${entry.unitNumber} - ${entry.status}`}
+                              title={`${entry.propertyName} - ${entry.status}`}
                               data-testid={`slot-${format(day, "yyyy-MM-dd")}-${hour}`}
                             >
-                              <span className="text-[9px] font-bold opacity-70">{entry.unitNumber}</span>
+                              <span className="text-[9px] font-bold opacity-70">{entry.propertyName.charAt(0)}</span>
                             </div>
                           );
                         }
@@ -672,7 +645,7 @@ export default function CalendarView() {
                           >
                             {slotEntries.map((entry) => (
                               <div
-                                key={entry.unitId}
+                                key={entry.propertyId}
                                 onClick={() => {
                                   if (entry.status === "AVAILABLE") {
                                     setBookingPropertyId(entry.propertyId);
@@ -693,9 +666,9 @@ export default function CalendarView() {
                                 style={entry.status === "SOFT_LOCK" ? {
                                   backgroundImage: "repeating-linear-gradient(45deg, transparent, transparent 2px, rgba(0,0,0,0.15) 2px, rgba(0,0,0,0.15) 4px)"
                                 } : {}}
-                                title={`${entry.propertyName} - Unit ${entry.unitNumber} - ${entry.status}`}
+                                title={`${entry.propertyName} - ${entry.status}`}
                               >
-                                <span className="text-[8px] font-bold opacity-70 truncate px-[1px]">{entry.unitNumber}</span>
+                                <span className="text-[8px] font-bold opacity-70 truncate px-[1px]">{entry.propertyName.charAt(0)}</span>
                               </div>
                             ))}
                           </div>
@@ -782,9 +755,9 @@ export default function CalendarView() {
               </div>
 
               <div className="p-3 rounded-lg bg-muted/50">
-                <p className="text-sm text-muted-foreground mb-1">Property / Unit</p>
+                <p className="text-sm text-muted-foreground mb-1">Property</p>
                 <p className="font-semibold">{selectedAppointment.propertyName}</p>
-                <p className="text-sm">Unit {selectedAppointment.unitNumber}</p>
+                <p className="text-sm">{selectedAppointment.agentName || "Property Tour"}</p>
               </div>
 
               <div className="flex items-center gap-2">
@@ -864,12 +837,6 @@ export default function CalendarView() {
                   <Button variant="outline" className="w-full" data-testid="button-goto-property">
                     <Building className="mr-2 h-4 w-4" />
                     {selectedAppointment.propertyName}
-                  </Button>
-                </Link>
-                <Link href={`/units/${selectedAppointment.unitId}`} className="flex-1">
-                  <Button variant="outline" className="w-full" data-testid="button-goto-unit">
-                    <Home className="mr-2 h-4 w-4" />
-                    Unit {selectedAppointment.unitNumber}
                   </Button>
                 </Link>
               </div>

@@ -19,12 +19,12 @@ export interface ConfirmBookingResult {
 
 export class BookingService {
   constructor() {
-    writeBackQueue.setCompletionCallback(async (prospectId, unitId, success) => {
-      await this.handlePmsSyncComplete(prospectId, unitId, success);
+    writeBackQueue.setCompletionCallback(async (prospectId, entityId, success) => {
+      await this.handlePmsSyncComplete(prospectId, entityId, success);
     });
   }
 
-  async handlePmsSyncComplete(prospectId: string, unitId: string, success: boolean): Promise<void> {
+  async handlePmsSyncComplete(prospectId: string, entityId: string, success: boolean): Promise<void> {
     const conversation = await storage.getLeadConversation(prospectId);
     if (conversation && conversation.currentState === "CONFIRMING") {
       const newState = success ? "SYNCED" : "CONFIRMING";
@@ -75,7 +75,7 @@ export class BookingService {
 
     const entityId = availabilityEntry.unitId || availabilityEntry.propertyId || 'unknown';
     const appointment: PMSAppointment = {
-      unitId: entityId,
+      entityId: entityId,
       startTimeUtc: availabilityEntry.startTimeUtc,
       endTimeUtc: availabilityEntry.endTimeUtc,
       prospectName,

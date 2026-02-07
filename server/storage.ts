@@ -58,7 +58,6 @@ export interface IStorage {
   
   createAvailabilityEntry(entry: InsertAvailabilityCache): Promise<AvailabilityCache>;
   getAvailabilityEntryById(id: string): Promise<AvailabilityCache | undefined>;
-  getAvailabilityForUnit(tenantId: string, unitId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]>;
   getAvailabilityForProperty(tenantId: string, propertyId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]>;
   getBookedSlotsForProperty(tenantId: string, propertyId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]>;
   updateAvailabilityEntryStatus(id: string, status: "AVAILABLE" | "SOFT_LOCK" | "BOOKED" | "PMS_BLOCKED"): Promise<void>;
@@ -98,8 +97,6 @@ export interface IStorage {
   getPublishedPropertyById(propertyId: string): Promise<Property | undefined>;
   getPublishedUnitsForProperty(propertyId: string): Promise<Unit[]>;
   getPublishedUnitById(unitId: string): Promise<Unit | undefined>;
-  getPublicAvailabilityForUnit(unitId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]>;
-
   searchPublishedUnits(tenantId: string, filters: { city?: string; state?: string; minBedrooms?: number; maxBedrooms?: number; maxRent?: number; minRent?: number; propertyId?: string }): Promise<Array<Unit & { propertyName: string; propertyAddress: string }>>;
 
   getPortfolioSummary(tenantId: string): Promise<{
@@ -279,20 +276,6 @@ export class DbStorage implements IStorage {
   async getAvailabilityEntryById(id: string): Promise<AvailabilityCache | undefined> {
     const [result] = await db.select().from(availabilityCache).where(eq(availabilityCache.id, id));
     return result;
-  }
-
-  async getAvailabilityForUnit(tenantId: string, unitId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]> {
-    return await db
-      .select()
-      .from(availabilityCache)
-      .where(
-        and(
-          eq(availabilityCache.tenantId, tenantId),
-          eq(availabilityCache.unitId, unitId),
-          lte(availabilityCache.startTimeUtc, endTime),
-          gte(availabilityCache.endTimeUtc, startTime)
-        )
-      );
   }
 
   async getAvailabilityForProperty(tenantId: string, propertyId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]> {
@@ -579,7 +562,7 @@ export class DbStorage implements IStorage {
     status?: string[];
   }): Promise<Array<{
     id: string;
-    unitId: string;
+    unitId: string | null;
     unitNumber: string;
     propertyId: string;
     propertyName: string;
@@ -615,16 +598,17 @@ export class DbStorage implements IStorage {
         id: availabilityCache.id,
         unitId: availabilityCache.unitId,
         unitNumber: units.unitNumber,
-        propertyId: units.propertyId,
+        propertyId: availabilityCache.propertyId,
         propertyName: properties.name,
         startTimeUtc: availabilityCache.startTimeUtc,
         endTimeUtc: availabilityCache.endTimeUtc,
         status: availabilityCache.status,
         lockExpiresAt: availabilityCache.lockExpiresAt,
+        agentId: availabilityCache.agentId,
       })
       .from(availabilityCache)
-      .innerJoin(units, eq(availabilityCache.unitId, units.id))
-      .innerJoin(properties, eq(units.propertyId, properties.id))
+      .leftJoin(units, eq(availabilityCache.unitId, units.id))
+      .leftJoin(properties, eq(availabilityCache.propertyId, properties.id))
       .where(and(...conditions))
       .orderBy(availabilityCache.startTimeUtc);
 
@@ -635,10 +619,15 @@ export class DbStorage implements IStorage {
       let prospectName: string | null = null;
       let prospectPhone: string | null = null;
       let prospectEmail: string | null = null;
-      let agentId: string | null = null;
+      let agentId: string | null = slot.agentId || null;
       let agentName: string | null = null;
       let conversationState: string | null = null;
       let softLockExpiresAt: Date | null = slot.lockExpiresAt;
+
+      if (agentId) {
+        const [agent] = await db.select().from(agents).where(eq(agents.id, agentId)).limit(1);
+        agentName = agent?.name || null;
+      }
 
       const [softLock] = await db
         .select()
@@ -700,10 +689,10 @@ export class DbStorage implements IStorage {
 
       return {
         id: slot.id,
-        unitId: slot.unitId,
-        unitNumber: slot.unitNumber,
-        propertyId: slot.propertyId,
-        propertyName: slot.propertyName,
+        unitId: slot.unitId || null,
+        unitNumber: slot.unitNumber || '',
+        propertyId: slot.propertyId || '',
+        propertyName: slot.propertyName || '',
         startTimeUtc: slot.startTimeUtc,
         endTimeUtc: slot.endTimeUtc,
         status: slot.status,
@@ -745,17 +734,6 @@ export class DbStorage implements IStorage {
   async getPublishedUnitById(unitId: string): Promise<Unit | undefined> {
     const [result] = await db.select().from(units).where(and(eq(units.id, unitId), eq(units.isPublished, "true")));
     return result;
-  }
-
-  async getPublicAvailabilityForUnit(unitId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]> {
-    return await db.select().from(availabilityCache).where(
-      and(
-        eq(availabilityCache.unitId, unitId),
-        eq(availabilityCache.status, "AVAILABLE"),
-        gte(availabilityCache.startTimeUtc, startTime),
-        lte(availabilityCache.endTimeUtc, endTime)
-      )
-    );
   }
 
   async searchPublishedUnits(tenantId: string, filters: { city?: string; state?: string; minBedrooms?: number; maxBedrooms?: number; maxRent?: number; minRent?: number; propertyId?: string }): Promise<Array<Unit & { propertyName: string; propertyAddress: string }>> {
