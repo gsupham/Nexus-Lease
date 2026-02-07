@@ -3,20 +3,24 @@ import type { InsertProperty, InsertUnit, InsertAgent, InsertAvailabilityCache, 
 
 export const DEFAULT_TENANT_ID = "default-tenant-001";
 
-const TIMEZONES = [
-  "America/New_York",
-  "America/Chicago",
-  "America/Denver",
-  "America/Los_Angeles",
-  "America/Phoenix",
-];
-
-const PROPERTY_NAMES = [
-  "Riverside Towers",
-  "Oakwood Commons",
-  "Sunset Plaza",
-  "Harbor View Estates",
-  "Greenfield Apartments",
+const PROPERTY_CONFIGS = [
+  { name: "Riverside Towers", city: "Seattle", state: "WA", timezone: "America/Los_Angeles" },
+  { name: "Oakwood Commons", city: "Boston", state: "MA", timezone: "America/New_York" },
+  { name: "Sunset Plaza", city: "Denver", state: "CO", timezone: "America/Denver" },
+  { name: "Harbor View Estates", city: "Austin", state: "TX", timezone: "America/Chicago" },
+  { name: "Greenfield Apartments", city: "Phoenix", state: "AZ", timezone: "America/Phoenix" },
+  { name: "Capitol Hill Residences", city: "Austin", state: "TX", timezone: "America/Chicago" },
+  { name: "Congress Avenue Lofts", city: "Austin", state: "TX", timezone: "America/Chicago" },
+  { name: "Lake Travis Landing", city: "Austin", state: "TX", timezone: "America/Chicago" },
+  { name: "Beacon Hill Place", city: "Boston", state: "MA", timezone: "America/New_York" },
+  { name: "Back Bay Suites", city: "Boston", state: "MA", timezone: "America/New_York" },
+  { name: "Mile High Flats", city: "Denver", state: "CO", timezone: "America/Denver" },
+  { name: "Cherry Creek Commons", city: "Denver", state: "CO", timezone: "America/Denver" },
+  { name: "Ballard Heights", city: "Seattle", state: "WA", timezone: "America/Los_Angeles" },
+  { name: "Capitol Hill Urban", city: "Seattle", state: "WA", timezone: "America/Los_Angeles" },
+  { name: "Camelback Ridge", city: "Phoenix", state: "AZ", timezone: "America/Phoenix" },
+  { name: "Scottsdale Palms", city: "Phoenix", state: "AZ", timezone: "America/Phoenix" },
+  { name: "Desert Vista Apartments", city: "Phoenix", state: "AZ", timezone: "America/Phoenix" },
 ];
 
 const UNIT_STATUSES: Array<"Vacant" | "Occupied" | "Notice"> = ["Vacant", "Occupied", "Notice"];
@@ -50,23 +54,18 @@ export async function seedMockData() {
 
   const propertyIds: string[] = [];
 
-  for (let i = 0; i < 5; i++) {
-    const cities = [
-      { city: "Boston", state: "MA" },
-      { city: "Austin", state: "TX" },
-      { city: "Denver", state: "CO" },
-      { city: "Seattle", state: "WA" },
-      { city: "Phoenix", state: "AZ" },
-    ];
-    const loc = cities[i];
+  for (let i = 0; i < PROPERTY_CONFIGS.length; i++) {
+    const config = PROPERTY_CONFIGS[i];
+    const streetNames = ["Oak", "Pine", "Maple", "Elm", "Cedar", "Birch", "Willow", "Spruce", "Ash", "Walnut"];
+    const streetTypes = ["Street", "Avenue", "Boulevard", "Drive", "Lane", "Way", "Place", "Court"];
     const property: InsertProperty = {
       tenantId: DEFAULT_TENANT_ID,
-      name: PROPERTY_NAMES[i],
-      address: `${randomInt(100, 9999)} ${randomChoice(["Oak", "Pine", "Maple", "Elm", "Cedar"])} Street, ${loc.city}, ${loc.state} ${randomInt(10000, 99999)}`,
-      timezone: TIMEZONES[i],
+      name: config.name,
+      address: `${randomInt(100, 9999)} ${randomChoice(streetNames)} ${randomChoice(streetTypes)}, ${config.city}, ${config.state} ${randomInt(10000, 99999)}`,
+      timezone: config.timezone,
       isPublished: "true",
-      headline: `Modern living in the heart of ${loc.city}`,
-      publicDescription: `${PROPERTY_NAMES[i]} offers contemporary apartment living with premium amenities. Located in a vibrant neighborhood with easy access to dining, shopping, and entertainment. Our community features modern finishes, spacious floor plans, and a welcoming atmosphere.`,
+      headline: `Modern living in the heart of ${config.city}`,
+      publicDescription: `${config.name} offers contemporary apartment living with premium amenities. Located in a vibrant neighborhood with easy access to dining, shopping, and entertainment. Our community features modern finishes, spacious floor plans, and a welcoming atmosphere.`,
     };
 
     const createdProperty = await storage.createProperty(property);
