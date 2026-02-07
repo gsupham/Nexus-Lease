@@ -62,7 +62,7 @@ export default function LandingPage() {
                 <Zap className="h-5 w-5 text-white" />
               </div>
               <span className="text-xl font-bold tracking-tight bg-gradient-to-r from-blue-700 to-indigo-700 bg-clip-text text-transparent">
-                NEXUS
+                NEXUS LEASE
               </span>
             </div>
             <div className="flex items-center gap-3">
@@ -342,33 +342,33 @@ export default function LandingPage() {
           </div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            <Card className="bg-white/5 border-white/10 backdrop-blur-sm hover:bg-white/10 transition-colors" data-testid="card-future-maintenance">
+            <Card className="bg-white/10 border-white/20 backdrop-blur-md hover:bg-white/20 transition-colors" data-testid="card-future-maintenance">
               <CardContent className="p-8">
-                <Wrench className="h-8 w-8 text-blue-400 mb-4" />
+                <Wrench className="h-8 w-8 text-blue-300 mb-4" />
                 <h3 className="text-lg font-semibold text-white mb-2">AI Maintenance Requests</h3>
-                <p className="text-blue-200/80">
+                <p className="text-white/90">
                   Tenants describe issues in plain language. AI triages, prioritizes, and
                   dispatches the right vendor — before you even see the ticket.
                 </p>
               </CardContent>
             </Card>
 
-            <Card className="bg-white/5 border-white/10 backdrop-blur-sm hover:bg-white/10 transition-colors" data-testid="card-future-parking">
+            <Card className="bg-white/10 border-white/20 backdrop-blur-md hover:bg-white/20 transition-colors" data-testid="card-future-parking">
               <CardContent className="p-8">
-                <Car className="h-8 w-8 text-indigo-400 mb-4" />
+                <Car className="h-8 w-8 text-indigo-300 mb-4" />
                 <h3 className="text-lg font-semibold text-white mb-2">Parking Logistics</h3>
-                <p className="text-blue-200/80">
+                <p className="text-white/90">
                   Manage parking assignments, guest passes, and violations with AI assistance.
                   Handle complaints and reassignments without the headache.
                 </p>
               </CardContent>
             </Card>
 
-            <Card className="bg-white/5 border-white/10 backdrop-blur-sm hover:bg-white/10 transition-colors" data-testid="card-future-packages">
+            <Card className="bg-white/10 border-white/20 backdrop-blur-md hover:bg-white/20 transition-colors" data-testid="card-future-packages">
               <CardContent className="p-8">
-                <Package className="h-8 w-8 text-purple-400 mb-4" />
+                <Package className="h-8 w-8 text-purple-300 mb-4" />
                 <h3 className="text-lg font-semibold text-white mb-2">Package Management</h3>
-                <p className="text-blue-200/80">
+                <p className="text-white/90">
                   Automated package logging, tenant notifications, and pickup tracking.
                   No more overflowing mailrooms or missing deliveries.
                 </p>
@@ -411,7 +411,7 @@ export default function LandingPage() {
                 <Zap className="h-4 w-4 text-white" />
               </div>
               <span className="text-lg font-bold tracking-tight bg-gradient-to-r from-blue-700 to-indigo-700 bg-clip-text text-transparent">
-                NEXUS
+                NEXUS LEASE
               </span>
             </div>
             <div className="flex items-center gap-6 text-sm text-gray-500">
@@ -422,7 +422,7 @@ export default function LandingPage() {
                 <span data-testid="link-login-footer">Log In</span>
               </Link>
             </div>
-            <p className="text-sm text-gray-400">&copy; {new Date().getFullYear()} Nexus. All rights reserved.</p>
+            <p className="text-sm text-gray-400">&copy; {new Date().getFullYear()} Nexus Lease. All rights reserved.</p>
           </div>
         </div>
       </footer>
