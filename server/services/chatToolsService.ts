@@ -15,13 +15,28 @@ const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
   {
     type: "function",
     function: {
+      name: "getPortfolioSummary",
+      description: "Get a high-level overview of the entire property portfolio. Use when the prospect asks general questions like 'what cities do you operate in?', 'how many properties do you have?', 'what types of apartments are available?', 'what is the rent range?', or any broad question about the company's offerings. Returns cities, property counts, vacancy stats, rent ranges, and bedroom breakdowns.",
+      parameters: {
+        type: "object",
+        properties: {},
+        required: [],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "searchProperties",
-      description: "Search for available rental properties and units. Use when the prospect asks about available apartments, units, or properties. Can filter by city/location, number of bedrooms, and maximum rent.",
+      description: "Search for available rental units. Use when the prospect asks about specific apartments, units, or availability. Can filter by city, state, bedrooms, and rent range. For broad questions about the portfolio (e.g. 'what cities do you operate in'), use getPortfolioSummary instead.",
       parameters: {
         type: "object",
         properties: {
-          city: { type: "string", description: "City or location to search in" },
+          city: { type: "string", description: "City name to search in (e.g. 'Austin', 'Boston')" },
+          state: { type: "string", description: "Two-letter state abbreviation (e.g. 'TX', 'MA')" },
           minBedrooms: { type: "number", description: "Minimum number of bedrooms" },
+          maxBedrooms: { type: "number", description: "Maximum number of bedrooms (use 0 for studios)" },
+          minRent: { type: "number", description: "Minimum monthly rent in dollars" },
           maxRent: { type: "number", description: "Maximum monthly rent in dollars" },
         },
         required: [],
@@ -116,15 +131,18 @@ function buildSystemPrompt(tenantSettings: { leasingOfficePhone?: string; leasin
   return `You are a friendly and knowledgeable AI leasing assistant for a multi-family property management company. You help prospective tenants find apartments and schedule tour visits through a website chat interface.
 
 Your capabilities:
-1. Search for available units by location, bedrooms, and budget
-2. Provide detailed unit information (amenities, photos, pricing, square footage)
-3. Check tour availability for specific units
-4. Book tours for prospects
-5. Look up existing bookings by phone number or email
-6. Cancel existing tour bookings
+1. Get a portfolio overview — cities you operate in, property counts, rent ranges, vacancy stats, unit type breakdowns
+2. Search for available units by city, state, bedrooms, and rent range
+3. Provide detailed unit information (amenities, photos, pricing, square footage)
+4. Check tour availability for specific units
+5. Book tours for prospects
+6. Look up existing bookings by phone number or email
+7. Cancel existing tour bookings
 
 Guidelines:
 - Be warm, conversational, and helpful — like a great leasing agent
+- For broad or general questions (e.g. "what cities do you have properties in?", "how many apartments do you manage?", "what's your price range?"), use the portfolio summary tool to get aggregate data
+- For specific searches (e.g. "show me 2-bedrooms in Austin under $2000"), use the search tool with appropriate filters
 - Ask clarifying questions to understand what the prospect is looking for
 - When showing search results, present them in a clear, readable format with key details
 - When showing availability, format dates and times clearly
@@ -151,10 +169,32 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
   }
 
   switch (name) {
+    case "getPortfolioSummary": {
+      const summary = await storage.getPortfolioSummary(tenantId);
+      return JSON.stringify({
+        overview: {
+          totalProperties: summary.totalProperties,
+          totalUnits: summary.totalUnits,
+          totalVacantUnits: summary.totalVacant,
+          rentRange: `$${summary.rentRange.min} - $${summary.rentRange.max}/month`,
+        },
+        cities: summary.cities.map(c => ({
+          city: c.city,
+          state: c.state,
+          properties: c.propertyCount,
+          vacantUnits: c.vacantUnits,
+        })),
+        unitTypes: summary.bedroomBreakdown,
+      });
+    }
+
     case "searchProperties": {
       const units = await storage.searchPublishedUnits(tenantId, {
         city: args.city as string | undefined,
+        state: args.state as string | undefined,
         minBedrooms: args.minBedrooms as number | undefined,
+        maxBedrooms: args.maxBedrooms as number | undefined,
+        minRent: args.minRent as number | undefined,
         maxRent: args.maxRent as number | undefined,
       });
 

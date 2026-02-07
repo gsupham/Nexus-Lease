@@ -99,7 +99,16 @@ export interface IStorage {
   getPublishedUnitById(unitId: string): Promise<Unit | undefined>;
   getPublicAvailabilityForUnit(unitId: string, startTime: Date, endTime: Date): Promise<AvailabilityCache[]>;
 
-  searchPublishedUnits(tenantId: string, filters: { city?: string; minBedrooms?: number; maxRent?: number; propertyId?: string }): Promise<Array<Unit & { propertyName: string; propertyAddress: string }>>;
+  searchPublishedUnits(tenantId: string, filters: { city?: string; state?: string; minBedrooms?: number; maxBedrooms?: number; maxRent?: number; minRent?: number; propertyId?: string }): Promise<Array<Unit & { propertyName: string; propertyAddress: string }>>;
+
+  getPortfolioSummary(tenantId: string): Promise<{
+    cities: Array<{ city: string; state: string; propertyCount: number; vacantUnits: number }>;
+    totalProperties: number;
+    totalUnits: number;
+    totalVacant: number;
+    rentRange: { min: number; max: number };
+    bedroomBreakdown: Record<string, number>;
+  }>;
 
   createChatSession(session: InsertChatSession): Promise<ChatSession>;
   getChatSession(id: string): Promise<ChatSession | undefined>;
@@ -737,24 +746,88 @@ export class DbStorage implements IStorage {
     );
   }
 
-  async searchPublishedUnits(tenantId: string, filters: { city?: string; minBedrooms?: number; maxRent?: number; propertyId?: string }): Promise<Array<Unit & { propertyName: string; propertyAddress: string }>> {
+  async searchPublishedUnits(tenantId: string, filters: { city?: string; state?: string; minBedrooms?: number; maxBedrooms?: number; maxRent?: number; minRent?: number; propertyId?: string }): Promise<Array<Unit & { propertyName: string; propertyAddress: string }>> {
     const allProperties = await this.getPublishedProperties(tenantId);
     const results: Array<Unit & { propertyName: string; propertyAddress: string }> = [];
 
     for (const property of allProperties) {
       if (filters.city && !property.address.toLowerCase().includes(filters.city.toLowerCase())) continue;
+      if (filters.state) {
+        const addressParts = property.address.split(',').map(p => p.trim());
+        const stateZip = addressParts[addressParts.length - 1] || '';
+        const stateAbbr = stateZip.split(' ')[0] || '';
+        if (stateAbbr.toUpperCase() !== filters.state.toUpperCase()) continue;
+      }
       if (filters.propertyId && property.id !== filters.propertyId) continue;
 
       const publishedUnits = await this.getPublishedUnitsForProperty(property.id);
       for (const unit of publishedUnits) {
         if (unit.status !== "Vacant") continue;
-        if (filters.minBedrooms && unit.bedrooms < filters.minBedrooms) continue;
+        if (filters.minBedrooms !== undefined && unit.bedrooms < filters.minBedrooms) continue;
+        if (filters.maxBedrooms !== undefined && unit.bedrooms > filters.maxBedrooms) continue;
         if (filters.maxRent && unit.currentRent && unit.currentRent > filters.maxRent) continue;
+        if (filters.minRent && unit.currentRent && unit.currentRent < filters.minRent) continue;
         results.push({ ...unit, propertyName: property.name, propertyAddress: property.address });
       }
     }
 
     return results;
+  }
+
+  async getPortfolioSummary(tenantId: string): Promise<{
+    cities: Array<{ city: string; state: string; propertyCount: number; vacantUnits: number }>;
+    totalProperties: number;
+    totalUnits: number;
+    totalVacant: number;
+    rentRange: { min: number; max: number };
+    bedroomBreakdown: Record<string, number>;
+  }> {
+    const properties = await this.getPublishedProperties(tenantId);
+    const cityMap = new Map<string, { city: string; state: string; propertyCount: number; vacantUnits: number }>();
+    let totalUnits = 0;
+    let totalVacant = 0;
+    let minRent = Infinity;
+    let maxRent = 0;
+    const bedroomBreakdown: Record<string, number> = {};
+
+    for (const property of properties) {
+      const addressParts = property.address.split(',').map(p => p.trim());
+      const cityPart = addressParts.length >= 2 ? addressParts[addressParts.length - 2] : 'Unknown';
+      const stateZip = addressParts.length >= 1 ? addressParts[addressParts.length - 1] : '';
+      const statePart = stateZip.split(' ')[0] || 'Unknown';
+      const cityKey = `${cityPart}|${statePart}`;
+
+      if (!cityMap.has(cityKey)) {
+        cityMap.set(cityKey, { city: cityPart, state: statePart, propertyCount: 0, vacantUnits: 0 });
+      }
+      const cityEntry = cityMap.get(cityKey)!;
+      cityEntry.propertyCount++;
+
+      const units = await this.getPublishedUnitsForProperty(property.id);
+      totalUnits += units.length;
+
+      for (const unit of units) {
+        if (unit.status === "Vacant") {
+          totalVacant++;
+          cityEntry.vacantUnits++;
+        }
+        if (unit.currentRent) {
+          if (unit.currentRent < minRent) minRent = unit.currentRent;
+          if (unit.currentRent > maxRent) maxRent = unit.currentRent;
+        }
+        const bedroomLabel = unit.bedrooms === 0 ? "Studio" : `${unit.bedrooms}BR`;
+        bedroomBreakdown[bedroomLabel] = (bedroomBreakdown[bedroomLabel] || 0) + 1;
+      }
+    }
+
+    return {
+      cities: Array.from(cityMap.values()).sort((a, b) => a.city.localeCompare(b.city)),
+      totalProperties: properties.length,
+      totalUnits,
+      totalVacant,
+      rentRange: { min: minRent === Infinity ? 0 : minRent, max: maxRent },
+      bedroomBreakdown,
+    };
   }
 
   async createChatSession(session: InsertChatSession): Promise<ChatSession> {

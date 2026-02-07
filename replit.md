@@ -42,7 +42,7 @@ Preferred communication style: Simple, everyday language.
 - **Resend**: Sends transactional emails (booking confirmations, cancellation notices) via Replit connector integration.
 
 ### AI Tool Registry & Permissions
-- **AI Task Registry**: `server/services/aiTaskRegistry.ts` — single source of truth for all 6 AI tasks (SEARCH_PROPERTIES, GET_UNIT_DETAILS, CHECK_AVAILABILITY, BOOK_TOUR, LOOKUP_BOOKING, CANCEL_TOUR)
+- **AI Task Registry**: `server/services/aiTaskRegistry.ts` — single source of truth for all 7 AI tasks (SEARCH_PROPERTIES, GET_UNIT_DETAILS, CHECK_AVAILABILITY, BOOK_TOUR, LOOKUP_BOOKING, CANCEL_TOUR, GET_PORTFOLIO_SUMMARY)
 - **Per-Tenant Permissions**: `ai_tool_permissions` table with admin toggles on `/admin` page
 - **Email Service**: `server/services/emailService.ts` — automatic booking confirmation and cancellation emails via Resend
 - **Extensibility**: Add new AI tool: (1) define in aiTaskRegistry, (2) add tool definition + execute case in chatToolsService, (3) update TOOL_TO_TASK_MAP → auto-appears in admin panel

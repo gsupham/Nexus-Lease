@@ -63,6 +63,15 @@ export const aiTaskRegistry: Record<string, AITaskDefinition> = {
     actionRegistryKeys: [],
     disabledMessage: "I'm not able to cancel tours directly. Please contact our leasing office to cancel your appointment.",
   },
+  GET_PORTFOLIO_SUMMARY: {
+    taskName: "GET_PORTFOLIO_SUMMARY",
+    displayName: "Portfolio Summary",
+    description: "Answer general questions about the portfolio: cities, property counts, rent ranges, vacancy stats, and bedroom breakdowns",
+    category: "info",
+    defaultEnabled: true,
+    actionRegistryKeys: [],
+    disabledMessage: "I'm not able to provide portfolio overview information right now. Please browse our listings on the website.",
+  },
 };
 
 const TOOL_TO_TASK_MAP: Record<string, string> = {
@@ -72,6 +81,7 @@ const TOOL_TO_TASK_MAP: Record<string, string> = {
   bookTour: "BOOK_TOUR",
   lookupBooking: "LOOKUP_BOOKING",
   cancelTour: "CANCEL_TOUR",
+  getPortfolioSummary: "GET_PORTFOLIO_SUMMARY",
 };
 
 export function getTaskForTool(toolName: string): AITaskDefinition | undefined {
