@@ -2,6 +2,20 @@ import { storage } from "../storage";
 import type { InsertAvailabilityCache, InsertSoftLock } from "@shared/schema";
 
 const DEFAULT_SOFT_LOCK_TTL_MINUTES = 10;
+const TOUR_SLOT_DURATION_MINUTES = 60;
+const DAYS_AHEAD = 14;
+const DAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
+
+interface WorkDaySchedule {
+  start: string;
+  end: string;
+  enabled: boolean;
+}
+
+export interface GeneratedTourSlot {
+  startTime: Date;
+  endTime: Date;
+}
 
 export interface AvailabilityCheckResult {
   available: boolean;
@@ -46,6 +60,71 @@ export class AvailabilityEngine {
       available: true,
       conflicts: [],
     };
+  }
+
+  async generateTourSlots(tenantId: string, unitId: string): Promise<GeneratedTourSlot[]> {
+    const unit = await storage.getUnit(tenantId, unitId);
+    if (!unit) return [];
+
+    const agents = await storage.getAgents(tenantId, unit.propertyId);
+    if (agents.length === 0) return [];
+
+    const now = new Date();
+    const minLeadMs = 2 * 60 * 60 * 1000;
+    const endDate = new Date(now.getTime() + DAYS_AHEAD * 24 * 60 * 60 * 1000);
+
+    const blockedSlots = await storage.getAvailabilityForUnit(tenantId, unitId, now, endDate);
+    const isBlocked = (start: Date, end: Date): boolean => {
+      return blockedSlots.some(slot => {
+        if (slot.status !== "BOOKED" && slot.status !== "SOFT_LOCK" && slot.status !== "PMS_BLOCKED") return false;
+        if (slot.status === "SOFT_LOCK" && slot.lockExpiresAt && slot.lockExpiresAt <= now) return false;
+        const slotStart = new Date(slot.startTimeUtc).getTime();
+        const slotEnd = new Date(slot.endTimeUtc).getTime();
+        return start.getTime() < slotEnd && end.getTime() > slotStart;
+      });
+    };
+
+    const allSlots: GeneratedTourSlot[] = [];
+    const seenKeys = new Set<string>();
+
+    for (const agent of agents) {
+      const schedule = agent.workSchedule as Record<string, WorkDaySchedule> | null;
+      if (!schedule) continue;
+
+      for (let dayOffset = 0; dayOffset < DAYS_AHEAD; dayOffset++) {
+        const date = new Date(now.getTime() + dayOffset * 24 * 60 * 60 * 1000);
+        const dayName = DAY_NAMES[date.getDay()];
+        const daySchedule = schedule[dayName];
+
+        if (!daySchedule || !daySchedule.enabled) continue;
+
+        const [startHour, startMin] = daySchedule.start.split(':').map(Number);
+        const [endHour, endMin] = daySchedule.end.split(':').map(Number);
+
+        let slotStart = new Date(date);
+        slotStart.setHours(startHour, startMin, 0, 0);
+
+        const dayEnd = new Date(date);
+        dayEnd.setHours(endHour, endMin, 0, 0);
+
+        while (slotStart.getTime() + TOUR_SLOT_DURATION_MINUTES * 60 * 1000 <= dayEnd.getTime()) {
+          const slotEnd = new Date(slotStart.getTime() + TOUR_SLOT_DURATION_MINUTES * 60 * 1000);
+
+          if (slotStart.getTime() > now.getTime() + minLeadMs) {
+            const key = `${slotStart.getTime()}-${slotEnd.getTime()}`;
+            if (!seenKeys.has(key) && !isBlocked(slotStart, slotEnd)) {
+              seenKeys.add(key);
+              allSlots.push({ startTime: new Date(slotStart), endTime: new Date(slotEnd) });
+            }
+          }
+
+          slotStart = new Date(slotStart.getTime() + TOUR_SLOT_DURATION_MINUTES * 60 * 1000);
+        }
+      }
+    }
+
+    allSlots.sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
+    return allSlots;
   }
 
   async requestSoftLock(

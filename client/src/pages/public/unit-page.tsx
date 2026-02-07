@@ -96,7 +96,7 @@ export default function PublicUnitPage() {
   });
 
   const bookTourMutation = useMutation({
-    mutationFn: async (data: { slotId: string; prospectName: string; prospectPhone: string; prospectEmail: string }) => {
+    mutationFn: async (data: { startTime: string; prospectName: string; prospectPhone: string; prospectEmail: string }) => {
       const res = await fetch(`/api/public/units/${unitId}/book-tour`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -126,7 +126,7 @@ export default function PublicUnitPage() {
     if (!selectedSlot) return;
     setBookingError(null);
     bookTourMutation.mutate({
-      slotId: selectedSlot.id,
+      startTime: selectedSlot.startTimeUtc,
       prospectName,
       prospectPhone,
       prospectEmail,

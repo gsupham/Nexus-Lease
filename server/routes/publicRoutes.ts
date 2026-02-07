@@ -109,36 +109,26 @@ router.get("/units/:id", asyncHandler(async (req: Request, res: Response) => {
   sendSuccess(res, publicUnit);
 }));
 
-const availabilityQuerySchema = z.object({
-  startDate: z.string().optional(),
-  endDate: z.string().optional(),
-});
-
 router.get("/units/:id/availability", asyncHandler(async (req: Request, res: Response) => {
   const unitId = req.params.id as string;
   const unit = await storage.getPublishedUnitById(unitId);
   if (!unit) {
     return sendNotFound(res, "Unit");
   }
-  
-  const query = availabilityQuerySchema.parse(req.query);
-  
-  const startTime = query.startDate ? new Date(query.startDate) : new Date();
-  const endTime = query.endDate ? new Date(query.endDate) : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
-  
-  const availability = await storage.getPublicAvailabilityForUnit(unit.id, startTime, endTime);
-  
-  const publicSlots = availability.map(slot => ({
-    id: slot.id,
-    startTimeUtc: slot.startTimeUtc,
-    endTimeUtc: slot.endTimeUtc,
+
+  const generatedSlots = await availabilityEngine.generateTourSlots(unit.tenantId, unit.id);
+
+  const publicSlots = generatedSlots.map((slot, index) => ({
+    id: `generated_${index}_${slot.startTime.getTime()}`,
+    startTimeUtc: slot.startTime.toISOString(),
+    endTimeUtc: slot.endTime.toISOString(),
   }));
-  
+
   sendSuccess(res, publicSlots);
 }));
 
 const bookTourSchema = z.object({
-  slotId: z.string().min(1, "Please select a time slot"),
+  startTime: z.string().min(1, "Please select a time slot"),
   prospectName: z.string().min(1, "Name is required"),
   prospectPhone: z.string().min(1, "Phone number is required"),
   prospectEmail: z.string().email("Valid email is required"),
@@ -156,19 +146,20 @@ router.post("/units/:id/book-tour", asyncHandler(async (req: Request, res: Respo
     return sendValidationError(res, formatZodErrors(parsed.error));
   }
 
-  const { slotId, prospectName, prospectPhone, prospectEmail } = parsed.data;
+  const { startTime: startTimeStr, prospectName, prospectPhone, prospectEmail } = parsed.data;
 
-  const slot = await storage.getAvailabilityEntryById(slotId);
-  if (!slot) {
-    return sendError(res, "Selected time slot is no longer available", 400);
+  const tourStart = new Date(startTimeStr);
+  if (isNaN(tourStart.getTime())) {
+    return sendError(res, "Invalid start time format", 400);
   }
+  const tourEnd = new Date(tourStart.getTime() + 60 * 60 * 1000);
 
-  if (slot.unitId !== unitId) {
-    return sendError(res, "Invalid time slot for this unit", 400);
-  }
-
-  if (slot.status !== "AVAILABLE") {
-    return sendError(res, "This time slot has already been reserved", 409);
+  const generatedSlots = await availabilityEngine.generateTourSlots(unit.tenantId, unit.id);
+  const matchingSlot = generatedSlots.find(s =>
+    Math.abs(s.startTime.getTime() - tourStart.getTime()) < 60000
+  );
+  if (!matchingSlot) {
+    return sendError(res, "This time slot is no longer available. Please refresh and try again.", 409);
   }
 
   const prospectId = `prospect_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -177,8 +168,8 @@ router.post("/units/:id/book-tour", asyncHandler(async (req: Request, res: Respo
     unit.tenantId,
     prospectId,
     unitId,
-    new Date(slot.startTimeUtc),
-    new Date(slot.endTimeUtc),
+    tourStart,
+    tourEnd,
   );
 
   if (!lockResult.success) {

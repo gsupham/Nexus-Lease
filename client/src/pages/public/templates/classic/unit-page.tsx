@@ -49,7 +49,7 @@ export default function ClassicUnitPage() {
   });
 
   const bookTourMutation = useMutation({
-    mutationFn: async (data: { slotId: string; prospectName: string; prospectPhone: string; prospectEmail: string }) => {
+    mutationFn: async (data: { startTime: string; prospectName: string; prospectPhone: string; prospectEmail: string }) => {
       const res = await fetch(`/api/public/units/${unitId}/book-tour`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
       if (!res.ok) { const err = await res.json(); throw new Error(err.error || "Failed to book tour"); }
       return res.json();
@@ -59,7 +59,7 @@ export default function ClassicUnitPage() {
   });
 
   const groupedSlots = useMemo(() => availability ? groupSlotsByDate(availability) : {}, [availability]);
-  const handleBookTour = () => { if (!selectedSlot) return; setBookingError(null); bookTourMutation.mutate({ slotId: selectedSlot.id, prospectName, prospectPhone, prospectEmail }); };
+  const handleBookTour = () => { if (!selectedSlot) return; setBookingError(null); bookTourMutation.mutate({ startTime: selectedSlot.startTimeUtc, prospectName, prospectPhone, prospectEmail }); };
   const resetDialog = () => { setShowScheduleDialog(false); setSelectedSlot(null); setProspectName(""); setProspectPhone(""); setProspectEmail(""); setBookingComplete(false); setBookingError(null); };
 
   if (isLoading) return (

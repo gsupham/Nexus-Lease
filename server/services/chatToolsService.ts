@@ -79,13 +79,13 @@ const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
       parameters: {
         type: "object",
         properties: {
-          slotId: { type: "string", description: "The availability slot ID to book" },
           unitId: { type: "string", description: "The unit ID for the tour" },
+          startTime: { type: "string", description: "The start time of the tour slot in ISO 8601 format" },
           prospectName: { type: "string", description: "Full name of the prospect" },
           prospectPhone: { type: "string", description: "Phone number of the prospect" },
           prospectEmail: { type: "string", description: "Email address of the prospect" },
         },
-        required: ["slotId", "unitId", "prospectName", "prospectPhone", "prospectEmail"],
+        required: ["unitId", "startTime", "prospectName", "prospectPhone", "prospectEmail"],
       },
     },
   },
@@ -248,37 +248,41 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
       const unit = await storage.getPublishedUnitById(args.unitId as string);
       if (!unit) return JSON.stringify({ error: "Unit not found" });
 
-      const startTime = new Date();
-      const endTime = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
-      const slots = await storage.getPublicAvailabilityForUnit(unit.id, startTime, endTime);
+      const generatedSlots = await availabilityEngine.generateTourSlots(unit.tenantId, unit.id);
 
-      if (slots.length === 0) {
+      if (generatedSlots.length === 0) {
         return JSON.stringify({ unitId: unit.id, slots: [], message: "No available tour slots for this unit in the next 14 days." });
       }
 
       return JSON.stringify({
         unitId: unit.id,
         unitNumber: unit.unitNumber,
-        slots: slots.map(s => ({
-          slotId: s.id,
-          startTime: s.startTimeUtc,
-          endTime: s.endTimeUtc,
+        slots: generatedSlots.map(s => ({
+          startTime: s.startTime.toISOString(),
+          endTime: s.endTime.toISOString(),
         })),
       });
     }
 
     case "bookTour": {
-      const { slotId, unitId, prospectName, prospectPhone, prospectEmail } = args as {
-        slotId: string; unitId: string; prospectName: string; prospectPhone: string; prospectEmail: string;
+      const { unitId, startTime: startTimeStr, prospectName, prospectPhone, prospectEmail } = args as {
+        unitId: string; startTime: string; prospectName: string; prospectPhone: string; prospectEmail: string;
       };
 
       const unit = await storage.getPublishedUnitById(unitId);
       if (!unit) return JSON.stringify({ error: "Unit not found" });
 
-      const slot = await storage.getAvailabilityEntryById(slotId);
-      if (!slot) return JSON.stringify({ error: "Time slot is no longer available" });
-      if (slot.unitId !== unitId) return JSON.stringify({ error: "Invalid time slot for this unit" });
-      if (slot.status !== "AVAILABLE") return JSON.stringify({ error: "This time slot has already been reserved" });
+      const tourStart = new Date(startTimeStr);
+      if (isNaN(tourStart.getTime())) return JSON.stringify({ error: "Invalid start time format" });
+      const tourEnd = new Date(tourStart.getTime() + 60 * 60 * 1000);
+
+      const generatedSlots = await availabilityEngine.generateTourSlots(unit.tenantId, unit.id);
+      const matchingSlot = generatedSlots.find(s =>
+        Math.abs(s.startTime.getTime() - tourStart.getTime()) < 60000
+      );
+      if (!matchingSlot) {
+        return JSON.stringify({ error: "This time slot is not available. Please check availability again for current open slots." });
+      }
 
       const prospectId = `prospect_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
@@ -286,8 +290,8 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         unit.tenantId,
         prospectId,
         unitId,
-        new Date(slot.startTimeUtc),
-        new Date(slot.endTimeUtc),
+        tourStart,
+        tourEnd,
       );
 
       if (!lockResult.success) {
@@ -315,8 +319,8 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         unitNumber: unit.unitNumber,
         propertyName: property?.name,
         propertyAddress: property?.address,
-        tourStart: slot.startTimeUtc,
-        tourEnd: slot.endTimeUtc,
+        tourStart: tourStart,
+        tourEnd: tourEnd,
         tenantName: tenant?.name,
         tenantFromEmail: tenantSettings.fromEmail || undefined,
         tenantReplyToEmail: tenantSettings.replyToEmail || undefined,
@@ -329,7 +333,7 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         expiresAt: lockResult.expiresAt,
         conversationId: conversation.id,
         prospectId,
-        tourTime: { start: slot.startTimeUtc, end: slot.endTimeUtc },
+        tourTime: { start: tourStart.toISOString(), end: tourEnd.toISOString() },
         message: "Tour successfully booked! The appointment is held for 10 minutes while we confirm. A confirmation email has been sent.",
       });
     }
