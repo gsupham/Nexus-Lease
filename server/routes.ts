@@ -644,6 +644,18 @@ export async function registerRoutes(
     sendSuccess(res, { tenantName: tenant?.name || "", ...settings });
   }));
 
+  app.get("/api/admin/ai-defaults", requireTenant, asyncHandler(async (_req, res) => {
+    const { DEFAULT_SYSTEM_PROMPT, DEFAULT_TOOL_DESCRIPTIONS } = await import("./services/conversationHandler");
+    const { getAllTasks, TOOL_TO_TASK_MAP } = await import("./services/aiTaskRegistry");
+    const tasks = getAllTasks();
+    sendSuccess(res, {
+      defaultSystemPrompt: DEFAULT_SYSTEM_PROMPT,
+      defaultToolDescriptions: DEFAULT_TOOL_DESCRIPTIONS,
+      defaultDisabledMessages: Object.fromEntries(tasks.map(t => [t.taskName, t.disabledMessage])),
+      toolToTaskMap: TOOL_TO_TASK_MAP,
+    });
+  }));
+
   app.patch("/api/admin/settings", requireTenant, asyncHandler(async (req, res) => {
     const tenantId = getTenantId(req);
 
@@ -659,6 +671,9 @@ export async function registerRoutes(
       leasingOfficePhone: z.string().optional(),
       leasingOfficeEmail: z.string().optional(),
       aiGreetingMessage: z.string().optional(),
+      aiSystemPrompt: z.string().optional(),
+      aiToolDescriptions: z.record(z.string(), z.string()).optional(),
+      aiToolDisabledMessages: z.record(z.string(), z.string()).optional(),
     });
 
     const parsed = settingsSchema.safeParse(req.body);

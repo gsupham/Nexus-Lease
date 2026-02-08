@@ -177,13 +177,17 @@ export async function checkAIToolEnabled(tenantId: string, taskName: string): Pr
     return { enabled: false, disabledMessage: "Unknown AI task." };
   }
 
+  const tenantSettings = await storage.getTenantSettings(tenantId);
+  const customDisabledMsg = tenantSettings.aiToolDisabledMessages?.[taskName];
+  const disabledMessage = customDisabledMsg || task.disabledMessage;
+
   const permission = await storage.getAIToolPermission(tenantId, taskName);
   if (permission) {
     const enabled = permission.enabled === "true";
-    return { enabled, disabledMessage: enabled ? undefined : task.disabledMessage };
+    return { enabled, disabledMessage: enabled ? undefined : disabledMessage };
   }
 
-  return { enabled: task.defaultEnabled, disabledMessage: task.defaultEnabled ? undefined : task.disabledMessage };
+  return { enabled: task.defaultEnabled, disabledMessage: task.defaultEnabled ? undefined : disabledMessage };
 }
 
 export function getPermittedActionsForRole(role: AgentRole): string[] {

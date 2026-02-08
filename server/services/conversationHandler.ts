@@ -39,6 +39,7 @@ import { getTaskForTool } from "./aiTaskRegistry";
 import { sendBookingConfirmation, sendCancellationNotice, sendAgentTourNotification } from "./emailService";
 import { sendSMS } from "./twilioClient";
 import { DEFAULT_TENANT_ID } from "./mockDataService";
+import type { TenantSettings } from "@shared/schema";
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -112,132 +113,8 @@ function detectAIEscalation(aiResponse: string): { escalated: boolean; reason?: 
   return { escalated: false };
 }
 
-const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
-  {
-    type: "function",
-    function: {
-      name: "getPortfolioSummary",
-      description: "Get a high-level overview of the entire property portfolio. Use when the prospect asks general questions like 'what cities do you operate in?', 'how many properties do you have?', 'what types of apartments are available?', 'what is the rent range?', or any broad question about the company's offerings.",
-      parameters: { type: "object", properties: {}, required: [] },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "searchProperties",
-      description: "Search for available rental units. Use when the prospect asks about specific apartments, units, or availability. Can filter by city, state, bedrooms, and rent range.",
-      parameters: {
-        type: "object",
-        properties: {
-          city: { type: "string", description: "City name to search in" },
-          state: { type: "string", description: "Two-letter state abbreviation" },
-          minBedrooms: { type: "number", description: "Minimum number of bedrooms" },
-          maxBedrooms: { type: "number", description: "Maximum number of bedrooms (use 0 for studios)" },
-          minRent: { type: "number", description: "Minimum monthly rent in dollars" },
-          maxRent: { type: "number", description: "Maximum monthly rent in dollars" },
-        },
-        required: [],
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "getUnitDetails",
-      description: "Get detailed information about a specific unit including amenities, square footage, photos, and description.",
-      parameters: {
-        type: "object",
-        properties: {
-          unitId: { type: "string", description: "The ID of the unit to get details for" },
-        },
-        required: ["unitId"],
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "checkAvailability",
-      description: "Check available tour time slots at a specific property. Tours are scheduled with leasing agents at the property level, not per-unit. Returns available dates and times for scheduling a property tour.",
-      parameters: {
-        type: "object",
-        properties: {
-          propertyId: { type: "string", description: "The ID of the property to check tour availability for" },
-        },
-        required: ["propertyId"],
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "bookTour",
-      description: "Book a property tour for a specific time slot. Creates a reservation with a leasing agent. Requires the prospect's name, phone, email, and their preferences (bedrooms, budget). Only call this when the prospect has explicitly confirmed they want to book.",
-      parameters: {
-        type: "object",
-        properties: {
-          propertyId: { type: "string", description: "The property ID for the tour" },
-          startTime: { type: "string", description: "The start time of the tour slot in ISO 8601 format" },
-          prospectName: { type: "string", description: "Full name of the prospect" },
-          prospectPhone: { type: "string", description: "Phone number of the prospect" },
-          prospectEmail: { type: "string", description: "Email address of the prospect" },
-          preferredBedrooms: { type: "number", description: "Number of bedrooms the prospect is looking for" },
-          preferredBudget: { type: "number", description: "Monthly budget in dollars the prospect mentioned" },
-          unitIdOfInterest: { type: "string", description: "If the prospect expressed interest in a specific unit, include its ID here" },
-        },
-        required: ["propertyId", "startTime", "prospectName", "prospectPhone", "prospectEmail"],
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "lookupBooking",
-      description: "Look up an existing tour booking by the prospect's phone number or email.",
-      parameters: {
-        type: "object",
-        properties: {
-          phone: { type: "string", description: "The prospect's phone number" },
-          email: { type: "string", description: "The prospect's email address" },
-        },
-        required: [],
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "cancelTour",
-      description: "Cancel an existing tour booking. Requires the prospectId from a previous lookupBooking result. Only call when the prospect has explicitly confirmed they want to cancel.",
-      parameters: {
-        type: "object",
-        properties: {
-          prospectId: { type: "string", description: "The prospect ID from the booking lookup" },
-        },
-        required: ["prospectId"],
-      },
-    },
-  },
-];
 
-function buildSystemPrompt(
-  channel: Channel,
-  tenantSettings: { leasingOfficePhone?: string; leasingOfficeEmail?: string } = {}
-): string {
-  const contactInfo = [];
-  if (tenantSettings.leasingOfficePhone) contactInfo.push(`phone: ${tenantSettings.leasingOfficePhone}`);
-  if (tenantSettings.leasingOfficeEmail) contactInfo.push(`email: ${tenantSettings.leasingOfficeEmail}`);
-  const contactLine = contactInfo.length > 0
-    ? `If you can't help with something, offer to connect them with the leasing office (${contactInfo.join(', ')})`
-    : `If you can't help with something, offer to connect them with a human agent`;
-
-  const channelGuidance = channel === "SMS"
-    ? `\n\nCHANNEL: SMS — Keep responses SHORT and concise. Use 1-3 sentences max. Avoid long lists. This is a text message conversation.`
-    : channel === "EMAIL"
-      ? `\n\nCHANNEL: EMAIL — You may be more detailed in responses. Use proper formatting. The prospect replied to an email.`
-      : `\n\nCHANNEL: WEBSITE CHAT — Be conversational and helpful. You can use moderate detail.`;
-
-  return `You are a friendly and knowledgeable AI leasing assistant for a multi-family property management company. You help prospective tenants find apartments and schedule property tours.
+export const DEFAULT_SYSTEM_PROMPT = `You are a friendly and knowledgeable AI leasing assistant for a multi-family property management company. You help prospective tenants find apartments and schedule property tours.
 
 IMPORTANT: Tours are scheduled at the PROPERTY level with a leasing agent — NOT per unit. When a prospect wants to tour, you book them at the property and they'll tour with an available agent who can show them any units they're interested in.
 
@@ -271,10 +148,153 @@ Guidelines:
 - If no results match, suggest broadening their search
 - Keep responses concise but informative
 - Never fabricate information — only share data from tool results
-- ${contactLine}
 
 When presenting units, highlight key selling points like rent, bedrooms, bathrooms, square footage, and notable amenities.
-When presenting available tour times, group them by date for easy reading.${channelGuidance}`;
+When presenting available tour times, group them by date for easy reading.`;
+
+export const DEFAULT_TOOL_DESCRIPTIONS: Record<string, string> = {
+  getPortfolioSummary: "Get a high-level overview of the entire property portfolio. Use when the prospect asks general questions like 'what cities do you operate in?', 'how many properties do you have?', 'what types of apartments are available?', 'what is the rent range?', or any broad question about the company's offerings.",
+  searchProperties: "Search for available rental units. Use when the prospect asks about specific apartments, units, or availability. Can filter by city, state, bedrooms, and rent range.",
+  getUnitDetails: "Get detailed information about a specific unit including amenities, square footage, photos, and description.",
+  checkAvailability: "Check available tour time slots at a specific property. Tours are scheduled with leasing agents at the property level, not per-unit. Returns available dates and times for scheduling a property tour.",
+  bookTour: "Book a property tour for a specific time slot. Creates a reservation with a leasing agent. Requires the prospect's name, phone, email, and their preferences (bedrooms, budget). Only call this when the prospect has explicitly confirmed they want to book.",
+  lookupBooking: "Look up an existing tour booking by the prospect's phone number or email.",
+  cancelTour: "Cancel an existing tour booking. Requires the prospectId from a previous lookupBooking result. Only call when the prospect has explicitly confirmed they want to cancel.",
+};
+
+export function buildTools(tenantSettings: TenantSettings): OpenAI.Chat.Completions.ChatCompletionTool[] {
+  const desc = (name: string) =>
+    tenantSettings.aiToolDescriptions?.[name] || DEFAULT_TOOL_DESCRIPTIONS[name] || "";
+
+  return [
+    {
+      type: "function",
+      function: {
+        name: "getPortfolioSummary",
+        description: desc("getPortfolioSummary"),
+        parameters: { type: "object", properties: {}, required: [] },
+      },
+    },
+    {
+      type: "function",
+      function: {
+        name: "searchProperties",
+        description: desc("searchProperties"),
+        parameters: {
+          type: "object",
+          properties: {
+            city: { type: "string", description: "City name to search in" },
+            state: { type: "string", description: "Two-letter state abbreviation" },
+            minBedrooms: { type: "number", description: "Minimum number of bedrooms" },
+            maxBedrooms: { type: "number", description: "Maximum number of bedrooms (use 0 for studios)" },
+            minRent: { type: "number", description: "Minimum monthly rent in dollars" },
+            maxRent: { type: "number", description: "Maximum monthly rent in dollars" },
+          },
+          required: [],
+        },
+      },
+    },
+    {
+      type: "function",
+      function: {
+        name: "getUnitDetails",
+        description: desc("getUnitDetails"),
+        parameters: {
+          type: "object",
+          properties: {
+            unitId: { type: "string", description: "The ID of the unit to get details for" },
+          },
+          required: ["unitId"],
+        },
+      },
+    },
+    {
+      type: "function",
+      function: {
+        name: "checkAvailability",
+        description: desc("checkAvailability"),
+        parameters: {
+          type: "object",
+          properties: {
+            propertyId: { type: "string", description: "The ID of the property to check tour availability for" },
+          },
+          required: ["propertyId"],
+        },
+      },
+    },
+    {
+      type: "function",
+      function: {
+        name: "bookTour",
+        description: desc("bookTour"),
+        parameters: {
+          type: "object",
+          properties: {
+            propertyId: { type: "string", description: "The property ID for the tour" },
+            startTime: { type: "string", description: "The start time of the tour slot in ISO 8601 format" },
+            prospectName: { type: "string", description: "Full name of the prospect" },
+            prospectPhone: { type: "string", description: "Phone number of the prospect" },
+            prospectEmail: { type: "string", description: "Email address of the prospect" },
+            preferredBedrooms: { type: "number", description: "Number of bedrooms the prospect is looking for" },
+            preferredBudget: { type: "number", description: "Monthly budget in dollars the prospect mentioned" },
+            unitIdOfInterest: { type: "string", description: "If the prospect expressed interest in a specific unit, include its ID here" },
+          },
+          required: ["propertyId", "startTime", "prospectName", "prospectPhone", "prospectEmail"],
+        },
+      },
+    },
+    {
+      type: "function",
+      function: {
+        name: "lookupBooking",
+        description: desc("lookupBooking"),
+        parameters: {
+          type: "object",
+          properties: {
+            phone: { type: "string", description: "The prospect's phone number" },
+            email: { type: "string", description: "The prospect's email address" },
+          },
+          required: [],
+        },
+      },
+    },
+    {
+      type: "function",
+      function: {
+        name: "cancelTour",
+        description: desc("cancelTour"),
+        parameters: {
+          type: "object",
+          properties: {
+            prospectId: { type: "string", description: "The prospect ID from the booking lookup" },
+          },
+          required: ["prospectId"],
+        },
+      },
+    },
+  ];
+}
+
+function buildSystemPrompt(
+  channel: Channel,
+  tenantSettings: TenantSettings = {}
+): string {
+  const contactInfo = [];
+  if (tenantSettings.leasingOfficePhone) contactInfo.push(`phone: ${tenantSettings.leasingOfficePhone}`);
+  if (tenantSettings.leasingOfficeEmail) contactInfo.push(`email: ${tenantSettings.leasingOfficeEmail}`);
+  const contactLine = contactInfo.length > 0
+    ? `\n- If you can't help with something, offer to connect them with the leasing office (${contactInfo.join(', ')})`
+    : `\n- If you can't help with something, offer to connect them with a human agent`;
+
+  const channelGuidance = channel === "SMS"
+    ? `\n\nCHANNEL: SMS — Keep responses SHORT and concise. Use 1-3 sentences max. Avoid long lists. This is a text message conversation.`
+    : channel === "EMAIL"
+      ? `\n\nCHANNEL: EMAIL — You may be more detailed in responses. Use proper formatting. The prospect replied to an email.`
+      : `\n\nCHANNEL: WEBSITE CHAT — Be conversational and helpful. You can use moderate detail.`;
+
+  const basePrompt = tenantSettings.aiSystemPrompt || DEFAULT_SYSTEM_PROMPT;
+
+  return `${basePrompt}${contactLine}${channelGuidance}`;
 }
 
 async function executeToolCall(name: string, args: Record<string, unknown>, tenantId: string): Promise<string> {
@@ -511,6 +531,7 @@ async function processWithAI(
 ): Promise<{ reply: string; conversationId?: string; prospectId?: string }> {
   const tenantSettings = await storage.getTenantSettings(tenantId);
   const systemPrompt = buildSystemPrompt(channel, tenantSettings);
+  const tools = buildTools(tenantSettings);
 
   const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
     { role: "system", content: systemPrompt },
@@ -523,7 +544,7 @@ async function processWithAI(
     let response = await openai.chat.completions.create({
       model: "gpt-4o",
       messages,
-      tools: TOOLS,
+      tools,
       tool_choice: "auto",
       max_tokens: channel === "SMS" ? 320 : 1024,
       temperature: 0.7,
@@ -564,7 +585,7 @@ async function processWithAI(
       response = await openai.chat.completions.create({
         model: "gpt-4o",
         messages,
-        tools: TOOLS,
+        tools,
         tool_choice: "auto",
         max_tokens: channel === "SMS" ? 320 : 1024,
         temperature: 0.7,

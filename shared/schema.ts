@@ -53,6 +53,9 @@ export interface TenantSettings {
   leasingOfficePhone?: string;
   leasingOfficeEmail?: string;
   aiGreetingMessage?: string;
+  aiSystemPrompt?: string;
+  aiToolDescriptions?: Record<string, string>;
+  aiToolDisabledMessages?: Record<string, string>;
   businessHours?: Record<string, BusinessHoursDay>;
 }
 
@@ -80,6 +83,9 @@ export const DEFAULT_TENANT_SETTINGS: TenantSettings = {
   leasingOfficePhone: "",
   leasingOfficeEmail: "",
   aiGreetingMessage: "",
+  aiSystemPrompt: "",
+  aiToolDescriptions: {},
+  aiToolDisabledMessages: {},
   businessHours: DEFAULT_BUSINESS_HOURS,
 };
 

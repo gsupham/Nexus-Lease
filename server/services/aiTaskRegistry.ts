@@ -74,7 +74,7 @@ export const aiTaskRegistry: Record<string, AITaskDefinition> = {
   },
 };
 
-const TOOL_TO_TASK_MAP: Record<string, string> = {
+export const TOOL_TO_TASK_MAP: Record<string, string> = {
   searchProperties: "SEARCH_PROPERTIES",
   getUnitDetails: "GET_UNIT_DETAILS",
   checkAvailability: "CHECK_AVAILABILITY",

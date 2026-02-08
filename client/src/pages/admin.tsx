@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useState, useEffect } from "react";
-import { Activity, Database, CheckCircle, AlertTriangle, XCircle, Clock, TrendingUp, Users, Lock, Calendar, Palette, ExternalLink, Bot, Search, Info, CalendarCheck, BookOpen, Settings, Globe, Save, Building2, Mail, Phone } from "lucide-react";
+import { Activity, Database, CheckCircle, AlertTriangle, XCircle, Clock, TrendingUp, Users, Lock, Calendar, Palette, ExternalLink, Bot, Search, Info, CalendarCheck, BookOpen, Settings, Globe, Save, Building2, Mail, Phone, RotateCcw, MessageSquare, ChevronDown, ChevronRight } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
 
@@ -95,6 +95,16 @@ interface TenantSettingsData {
   leasingOfficePhone: string;
   leasingOfficeEmail: string;
   aiGreetingMessage: string;
+  aiSystemPrompt: string;
+  aiToolDescriptions: Record<string, string>;
+  aiToolDisabledMessages: Record<string, string>;
+}
+
+interface AIDefaults {
+  defaultSystemPrompt: string;
+  defaultToolDescriptions: Record<string, string>;
+  defaultDisabledMessages: Record<string, string>;
+  toolToTaskMap: Record<string, string>;
 }
 
 const TIMEZONE_OPTIONS = [
@@ -152,6 +162,7 @@ export default function AdminPage() {
   const [actionFilter, setActionFilter] = useState<string>("all");
   const [settingsForm, setSettingsForm] = useState<TenantSettingsData | null>(null);
   const [settingsDirty, setSettingsDirty] = useState(false);
+  const [expandedTools, setExpandedTools] = useState<Set<string>>(new Set());
   const queryClient = useQueryClient();
 
   const { data: settingsData } = useQuery<TenantSettingsData>({
@@ -159,6 +170,22 @@ export default function AdminPage() {
     queryFn: async () => {
       const res = await fetch("/api/admin/settings");
       if (!res.ok) throw new Error("Failed to fetch settings");
+      const data = await res.json();
+      const d = data.data || data;
+      return {
+        ...d,
+        aiSystemPrompt: d.aiSystemPrompt || "",
+        aiToolDescriptions: d.aiToolDescriptions || {},
+        aiToolDisabledMessages: d.aiToolDisabledMessages || {},
+      };
+    },
+  });
+
+  const { data: aiDefaults } = useQuery<AIDefaults>({
+    queryKey: ["ai-defaults"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/ai-defaults");
+      if (!res.ok) throw new Error("Failed to fetch AI defaults");
       const data = await res.json();
       return data.data || data;
     },
@@ -170,9 +197,25 @@ export default function AdminPage() {
     }
   }, [settingsData, settingsForm]);
 
-  const updateField = (field: keyof TenantSettingsData, value: string | number) => {
+  const updateField = (field: keyof TenantSettingsData, value: string | number | Record<string, string>) => {
     if (!settingsForm) return;
     setSettingsForm({ ...settingsForm, [field]: value });
+    setSettingsDirty(true);
+  };
+
+  const updateToolDescription = (toolName: string, value: string) => {
+    if (!settingsForm) return;
+    const updated = { ...settingsForm.aiToolDescriptions, [toolName]: value };
+    if (!value) delete updated[toolName];
+    setSettingsForm({ ...settingsForm, aiToolDescriptions: updated });
+    setSettingsDirty(true);
+  };
+
+  const updateToolDisabledMessage = (taskName: string, value: string) => {
+    if (!settingsForm) return;
+    const updated = { ...settingsForm.aiToolDisabledMessages, [taskName]: value };
+    if (!value) delete updated[taskName];
+    setSettingsForm({ ...settingsForm, aiToolDisabledMessages: updated });
     setSettingsDirty(true);
   };
 
@@ -591,30 +634,6 @@ export default function AdminPage() {
                 </CardContent>
               </Card>
 
-              <Card data-testid="card-settings-ai-greeting">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Bot className="h-5 w-5" />
-                    AI Chat Greeting
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div>
-                    <label className="text-sm font-medium text-muted-foreground" htmlFor="aiGreetingMessage">Custom Greeting Message</label>
-                    <textarea
-                      id="aiGreetingMessage"
-                      value={settingsForm.aiGreetingMessage}
-                      onChange={e => updateField("aiGreetingMessage", e.target.value)}
-                      placeholder="Leave empty to use the default greeting"
-                      rows={3}
-                      className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm resize-none"
-                      data-testid="input-ai-greeting"
-                    />
-                    <p className="text-xs text-muted-foreground mt-1">The first message prospects see when opening the chat. Leave blank for the default greeting.</p>
-                  </div>
-                </CardContent>
-              </Card>
-
               <div className="flex justify-end">
                 <Button
                   onClick={() => settingsForm && settingsMutation.mutate(settingsForm)}
@@ -839,53 +858,183 @@ export default function AdminPage() {
         </TabsContent>
 
         <TabsContent value="ai-agent" className="space-y-6">
-          <Card data-testid="card-ai-capabilities">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">AI Chatbot Capabilities</CardTitle>
-              <Bot className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <p className="text-xs text-muted-foreground mb-4">
-                Control what your AI leasing assistant can do on the public website. Disabling a capability prevents the AI from performing that action.
-              </p>
-              <div className="space-y-3">
-                {aiTools?.map(tool => (
-                  <div
-                    key={tool.taskName}
-                    className="flex items-center justify-between p-3 rounded-lg border bg-card"
-                    data-testid={`ai-tool-row-${tool.taskName}`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="text-muted-foreground">
-                        {CATEGORY_ICONS[tool.category] || <Bot className="h-4 w-4" />}
-                      </div>
-                      <div>
-                        <div className="font-medium text-sm">{tool.displayName}</div>
-                        <div className="text-xs text-muted-foreground">{tool.description}</div>
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => aiToolMutation.mutate({ taskName: tool.taskName, enabled: !tool.enabled })}
-                      disabled={aiToolMutation.isPending}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 ${
-                        tool.enabled ? "bg-primary" : "bg-gray-300"
-                      }`}
-                      data-testid={`toggle-ai-tool-${tool.taskName}`}
-                    >
-                      <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                          tool.enabled ? "translate-x-6" : "translate-x-1"
-                        }`}
-                      />
-                    </button>
+          {settingsForm ? (
+            <>
+              <Card data-testid="card-ai-system-prompt">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Bot className="h-5 w-5" />
+                    System Prompt
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs text-muted-foreground mb-3">
+                    This is the instruction manual your AI reads before every conversation. It defines who the AI is, how it should behave, what rules to follow, and the booking flow. Edit this to change the AI's personality, add property-specific knowledge, or adjust conversation rules.
+                  </p>
+                  <textarea
+                    value={settingsForm.aiSystemPrompt}
+                    onChange={e => updateField("aiSystemPrompt", e.target.value)}
+                    placeholder={aiDefaults?.defaultSystemPrompt || "Loading default prompt..."}
+                    rows={16}
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono resize-y"
+                    data-testid="input-ai-system-prompt"
+                  />
+                  <div className="flex items-center justify-between mt-2">
+                    <p className="text-xs text-muted-foreground">
+                      Leave empty to use the built-in default prompt. Your edits completely replace the default.
+                    </p>
+                    {settingsForm.aiSystemPrompt && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => updateField("aiSystemPrompt", "")}
+                        className="text-xs"
+                        data-testid="button-reset-system-prompt"
+                      >
+                        <RotateCcw className="h-3 w-3 mr-1" />
+                        Reset to Default
+                      </Button>
+                    )}
                   </div>
-                ))}
-                {!aiTools && (
-                  <p className="text-center text-muted-foreground py-4 text-sm">Loading AI capabilities...</p>
-                )}
+                </CardContent>
+              </Card>
+
+              <Card data-testid="card-ai-greeting">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <MessageSquare className="h-5 w-5" />
+                    Chat Greeting
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs text-muted-foreground mb-3">
+                    The first message prospects see when they open the chat widget.
+                  </p>
+                  <textarea
+                    value={settingsForm.aiGreetingMessage}
+                    onChange={e => updateField("aiGreetingMessage", e.target.value)}
+                    placeholder="Hi! I'm your AI leasing assistant. I can help you find apartments and schedule tours. What are you looking for?"
+                    rows={3}
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm resize-none"
+                    data-testid="input-ai-greeting-message"
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">Leave empty for the default greeting.</p>
+                </CardContent>
+              </Card>
+
+              <Card data-testid="card-ai-capabilities">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Settings className="h-5 w-5" />
+                    AI Tool Configuration
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs text-muted-foreground mb-4">
+                    Each tool is an action the AI can take during a conversation. You can turn tools on/off, edit the description that tells the AI when to use each tool, and customize what the AI says when a tool is turned off.
+                  </p>
+                  <div className="space-y-3">
+                    {aiTools?.map(tool => {
+                      const toolName = Object.entries(aiDefaults?.toolToTaskMap || {}).find(([, v]) => v === tool.taskName)?.[0] || "";
+                      const isExpanded = expandedTools.has(tool.taskName);
+                      const toggleExpand = () => {
+                        const next = new Set(expandedTools);
+                        if (isExpanded) next.delete(tool.taskName);
+                        else next.add(tool.taskName);
+                        setExpandedTools(next);
+                      };
+                      return (
+                        <div
+                          key={tool.taskName}
+                          className="rounded-lg border bg-card overflow-hidden"
+                          data-testid={`ai-tool-row-${tool.taskName}`}
+                        >
+                          <div className="flex items-center justify-between p-3">
+                            <button
+                              onClick={toggleExpand}
+                              className="flex items-center gap-3 flex-1 text-left"
+                              data-testid={`expand-ai-tool-${tool.taskName}`}
+                            >
+                              {isExpanded ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
+                              <div className="text-muted-foreground">
+                                {CATEGORY_ICONS[tool.category] || <Bot className="h-4 w-4" />}
+                              </div>
+                              <div>
+                                <div className="font-medium text-sm">{tool.displayName}</div>
+                                <div className="text-xs text-muted-foreground">{tool.description}</div>
+                              </div>
+                            </button>
+                            <button
+                              onClick={() => aiToolMutation.mutate({ taskName: tool.taskName, enabled: !tool.enabled })}
+                              disabled={aiToolMutation.isPending}
+                              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 ${
+                                tool.enabled ? "bg-primary" : "bg-gray-300"
+                              }`}
+                              data-testid={`toggle-ai-tool-${tool.taskName}`}
+                            >
+                              <span
+                                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                                  tool.enabled ? "translate-x-6" : "translate-x-1"
+                                }`}
+                              />
+                            </button>
+                          </div>
+                          {isExpanded && (
+                            <div className="px-3 pb-3 pt-0 space-y-3 border-t bg-muted/30">
+                              <div className="pt-3">
+                                <label className="text-xs font-medium text-muted-foreground">Tool Description (tells the AI when to use this tool)</label>
+                                <textarea
+                                  value={settingsForm.aiToolDescriptions[toolName] || ""}
+                                  onChange={e => updateToolDescription(toolName, e.target.value)}
+                                  placeholder={aiDefaults?.defaultToolDescriptions[toolName] || ""}
+                                  rows={3}
+                                  className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-xs font-mono resize-y"
+                                  data-testid={`input-tool-desc-${tool.taskName}`}
+                                />
+                                <p className="text-xs text-muted-foreground mt-1">Leave empty to use the built-in default. This text is sent to the AI so it knows when to trigger this action.</p>
+                              </div>
+                              <div>
+                                <label className="text-xs font-medium text-muted-foreground">Disabled Message (what the AI says when this tool is turned off)</label>
+                                <textarea
+                                  value={settingsForm.aiToolDisabledMessages[tool.taskName] || ""}
+                                  onChange={e => updateToolDisabledMessage(tool.taskName, e.target.value)}
+                                  placeholder={aiDefaults?.defaultDisabledMessages[tool.taskName] || ""}
+                                  rows={2}
+                                  className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-xs resize-y"
+                                  data-testid={`input-tool-disabled-${tool.taskName}`}
+                                />
+                                <p className="text-xs text-muted-foreground mt-1">Leave empty to use the built-in default.</p>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                    {!aiTools && (
+                      <p className="text-center text-muted-foreground py-4 text-sm">Loading AI capabilities...</p>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+
+              <div className="flex justify-end">
+                <Button
+                  onClick={() => settingsForm && settingsMutation.mutate(settingsForm)}
+                  disabled={!settingsDirty || settingsMutation.isPending}
+                  data-testid="button-save-ai-settings"
+                >
+                  <Save className="h-4 w-4 mr-2" />
+                  {settingsMutation.isPending ? "Saving..." : "Save AI Settings"}
+                </Button>
               </div>
-            </CardContent>
-          </Card>
+            </>
+          ) : (
+            <Card>
+              <CardContent className="py-8 text-center text-muted-foreground">
+                Loading AI configuration...
+              </CardContent>
+            </Card>
+          )}
         </TabsContent>
 
         <TabsContent value="public-website" className="space-y-6">
