@@ -144,54 +144,98 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
     }
 
     case "checkAvailability": {
-      const propertyId = args.propertyId as string;
-      const property = await storage.getPublishedPropertyById(propertyId);
-      if (!property) return JSON.stringify({ error: "Property not found" });
+      const propertyIdArg = args.propertyId as string;
+      const preferredDate = args.preferredDate as string | undefined;
+      const property = await storage.resolveProperty(tenantId, propertyIdArg);
+      if (!property) return JSON.stringify({ error: `Property not found for "${propertyIdArg}". Please search for properties first to get the correct property ID.` });
 
-      const generatedSlots = await availabilityEngine.generateTourSlots(property.tenantId, propertyId);
+      if (preferredDate) {
+        const slots = await availabilityEngine.getSlotsForDate(property.tenantId, property.id, preferredDate);
 
-      if (generatedSlots.length === 0) {
-        return JSON.stringify({ propertyId, propertyName: property.name, slots: [], message: "No available tour slots at this property in the next 14 days." });
+        if (slots.length === 0) {
+          const summary = await availabilityEngine.getAvailabilitySummary(property.tenantId, property.id);
+          return JSON.stringify({
+            propertyId: property.id,
+            propertyName: property.name,
+            requestedDate: preferredDate,
+            slots: [],
+            message: `No available slots on ${preferredDate}.`,
+            alternativeDates: summary.availableDays.slice(0, 5),
+          });
+        }
+
+        return JSON.stringify({
+          propertyId: property.id,
+          propertyName: property.name,
+          requestedDate: preferredDate,
+          slots: slots.map(s => ({
+            startTime: s.startTime.toISOString(),
+            endTime: s.endTime.toISOString(),
+          })),
+        });
+      }
+
+      const summary = await availabilityEngine.getAvailabilitySummary(property.tenantId, property.id);
+
+      if (summary.totalSlots === 0) {
+        return JSON.stringify({ propertyId: property.id, propertyName: property.name, availableDays: [], message: "No available tour slots at this property in the next 14 days." });
       }
 
       return JSON.stringify({
-        propertyId,
+        propertyId: property.id,
         propertyName: property.name,
-        slots: generatedSlots.map(s => ({
-          startTime: s.startTime.toISOString(),
-          endTime: s.endTime.toISOString(),
-        })),
+        availableDays: summary.availableDays,
+        totalSlots: summary.totalSlots,
+        message: "Ask the prospect which date works best for them, then call checkAvailability again with their preferredDate to get specific time slots.",
       });
     }
 
     case "bookTour": {
-      const { propertyId, startTime: startTimeStr, prospectName, prospectPhone, prospectEmail,
+      const { propertyId: propertyIdArg2, startTime: startTimeStr, prospectName, prospectPhone, prospectEmail,
         preferredBedrooms, preferredBudget, unitIdOfInterest } = args as {
         propertyId: string; startTime: string; prospectName: string; prospectPhone: string;
         prospectEmail: string; preferredBedrooms?: number; preferredBudget?: number; unitIdOfInterest?: string;
       };
 
-      const property = await storage.getPublishedPropertyById(propertyId);
-      if (!property) return JSON.stringify({ error: "Property not found" });
+      const property = await storage.resolveProperty(tenantId, propertyIdArg2);
+      if (!property) return JSON.stringify({ error: `Property not found for "${propertyIdArg2}". Please search for properties first.` });
 
       const tourStart = new Date(startTimeStr);
       if (isNaN(tourStart.getTime())) return JSON.stringify({ error: "Invalid start time format" });
       const tourEnd = new Date(tourStart.getTime() + 60 * 60 * 1000);
 
-      const generatedSlots = await availabilityEngine.generateTourSlots(property.tenantId, propertyId);
+      console.log(`[BOOK TOUR] Requested time: "${startTimeStr}" → parsed: ${tourStart.toISOString()} (${tourStart.getTime()})`);
+
+      const generatedSlots = await availabilityEngine.generateTourSlots(property.tenantId, property.id);
+      console.log(`[BOOK TOUR] Generated ${generatedSlots.length} total slots for property ${property.id}`);
+
       const matchingSlot = generatedSlots.find(s =>
         Math.abs(s.startTime.getTime() - tourStart.getTime()) < 60000
       );
+
       if (!matchingSlot) {
-        return JSON.stringify({ error: "This time slot is not available. Please check availability again for current open slots." });
+        const nearestSlots = generatedSlots
+          .map(s => ({ diff: Math.abs(s.startTime.getTime() - tourStart.getTime()), iso: s.startTime.toISOString() }))
+          .sort((a, b) => a.diff - b.diff)
+          .slice(0, 3);
+        console.error(`[BOOK TOUR] NO MATCH for ${tourStart.toISOString()}. Nearest slots:`, nearestSlots);
+        const dateSlots = generatedSlots.filter(s => s.startTime.toISOString().split("T")[0] === tourStart.toISOString().split("T")[0]);
+        console.error(`[BOOK TOUR] Slots on same day (${tourStart.toISOString().split("T")[0]}):`, dateSlots.map(s => s.startTime.toISOString()));
+        return JSON.stringify({
+          error: "This time slot is not available. Please check availability again for current open slots.",
+          requestedTime: tourStart.toISOString(),
+          availableSlotsOnDay: dateSlots.map(s => s.startTime.toISOString()).slice(0, 8),
+        });
       }
+
+      console.log(`[BOOK TOUR] Matched slot: ${matchingSlot.startTime.toISOString()} (diff: ${Math.abs(matchingSlot.startTime.getTime() - tourStart.getTime())}ms)`);
 
       const prospectId = `prospect_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
       const lockResult = await availabilityEngine.requestPropertySoftLock(
         property.tenantId,
         prospectId,
-        propertyId,
+        property.id,
         tourStart,
         tourEnd,
       );
@@ -208,7 +252,7 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         prospectEmail,
         source: "WEBSITE_CHAT",
         currentState: "SOFT_LOCKED",
-        activePropertyId: propertyId,
+        activePropertyId: property.id,
         activeUnitId: unitIdOfInterest || null, // Stored as a preference hint, not a booking constraint
         preferredBedrooms: preferredBedrooms || null,
         preferredBudget: preferredBudget || null,
@@ -453,15 +497,35 @@ export async function processChatMessage(
 
       for (const toolCall of assistantMessage.tool_calls) {
         const tc = toolCall as { id: string; type: string; function: { name: string; arguments: string } };
-        const toolArgs = JSON.parse(tc.function.arguments);
-        const toolResult = await executeToolCall(tc.function.name, toolArgs, session.tenantId);
+        let toolResult: string;
+        let toolArgs: Record<string, unknown>;
+
+        try {
+          toolArgs = JSON.parse(tc.function.arguments);
+        } catch (parseErr) {
+          console.error(`[TOOL ERROR] Failed to parse arguments for ${tc.function.name}:`, tc.function.arguments, parseErr);
+          toolResult = JSON.stringify({ error: `Invalid arguments for ${tc.function.name}` });
+          toolMessages.push({ role: "tool", tool_call_id: toolCall.id, content: toolResult });
+          continue;
+        }
+
+        try {
+          console.log(`[TOOL CALL] ${tc.function.name}`, JSON.stringify(toolArgs));
+          toolResult = await executeToolCall(tc.function.name, toolArgs, session.tenantId);
+          console.log(`[TOOL RESULT] ${tc.function.name}:`, toolResult.substring(0, 500));
+        } catch (toolErr) {
+          console.error(`[TOOL ERROR] ${tc.function.name} failed with args:`, JSON.stringify(toolArgs), toolErr);
+          toolResult = JSON.stringify({ error: `The ${tc.function.name} tool encountered an error. Please try again or ask the prospect to contact the leasing office.` });
+        }
 
         if (tc.function.name === "bookTour") {
-          const parsed = JSON.parse(toolResult);
-          if (parsed.success) {
-            result.conversationId = parsed.conversationId;
-            result.prospectId = parsed.prospectId;
-          }
+          try {
+            const parsed = JSON.parse(toolResult);
+            if (parsed.success) {
+              result.conversationId = parsed.conversationId;
+              result.prospectId = parsed.prospectId;
+            }
+          } catch { /* non-JSON result, skip */ }
         }
 
         toolMessages.push({

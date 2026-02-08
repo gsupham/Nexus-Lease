@@ -17,7 +17,7 @@ import {
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
-import { eq, and, or, gte, lte, sql, desc, inArray } from "drizzle-orm";
+import { eq, and, or, gte, lte, sql, desc, inArray, ilike } from "drizzle-orm";
 
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL must be set");
@@ -112,6 +112,7 @@ export interface IStorage {
   
   getPublishedProperties(tenantId: string): Promise<Property[]>;
   getPublishedPropertyById(propertyId: string): Promise<Property | undefined>;
+  resolveProperty(tenantId: string, propertyIdOrName: string): Promise<Property | undefined>;
   getPublishedUnitsForProperty(propertyId: string): Promise<Unit[]>;
   getPublishedUnitById(unitId: string): Promise<Unit | undefined>;
   searchPublishedUnits(tenantId: string, filters: { city?: string; state?: string; minBedrooms?: number; maxBedrooms?: number; maxRent?: number; minRent?: number; propertyId?: string }): Promise<Array<Unit & { propertyName: string; propertyAddress: string }>>;
@@ -748,6 +749,16 @@ export class DbStorage implements IStorage {
   async getPublishedPropertyById(propertyId: string): Promise<Property | undefined> {
     const [result] = await db.select().from(properties).where(and(eq(properties.id, propertyId), eq(properties.isPublished, "true")));
     return result;
+  }
+
+  async resolveProperty(tenantId: string, propertyIdOrName: string): Promise<Property | undefined> {
+    const byId = await this.getPublishedPropertyById(propertyIdOrName);
+    if (byId && byId.tenantId === tenantId) return byId;
+
+    const [byName] = await db.select().from(properties).where(
+      and(eq(properties.tenantId, tenantId), eq(properties.isPublished, "true"), ilike(properties.name, propertyIdOrName))
+    );
+    return byName;
   }
 
   async getPublishedUnitsForProperty(propertyId: string): Promise<Unit[]> {

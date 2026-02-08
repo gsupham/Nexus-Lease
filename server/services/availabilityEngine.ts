@@ -80,18 +80,44 @@ export class AvailabilityEngine {
     };
   }
 
-  // Generates available tour time slots for the next 14 days at a property.
-  // Priority: agent work schedules → tenant business hours fallback.
-  // Each slot is 60 minutes. Slots within the lead time window are excluded.
-  // Slots overlapping existing bookings/locks for the same agent are filtered out.
+  async getAvailabilitySummary(tenantId: string, propertyId: string): Promise<{ availableDays: Array<{ date: string; dayOfWeek: string; slotCount: number }>; totalSlots: number; nextAvailableDate: string | null }> {
+    const allSlots = await this.generateTourSlots(tenantId, propertyId);
+    const dayMap = new Map<string, { dayOfWeek: string; count: number }>();
+    const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+    for (const slot of allSlots) {
+      const dateStr = slot.startTime.toISOString().split("T")[0];
+      if (!dayMap.has(dateStr)) {
+        dayMap.set(dateStr, { dayOfWeek: dayNames[slot.startTime.getDay()], count: 0 });
+      }
+      dayMap.get(dateStr)!.count++;
+    }
+
+    const availableDays = Array.from(dayMap.entries())
+      .map(([date, info]) => ({ date, dayOfWeek: info.dayOfWeek, slotCount: info.count }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    return {
+      availableDays,
+      totalSlots: allSlots.length,
+      nextAvailableDate: availableDays.length > 0 ? availableDays[0].date : null,
+    };
+  }
+
+  async getSlotsForDate(tenantId: string, propertyId: string, targetDate: string): Promise<GeneratedTourSlot[]> {
+    const allSlots = await this.generateTourSlots(tenantId, propertyId);
+    return allSlots.filter(slot => slot.startTime.toISOString().split("T")[0] === targetDate);
+  }
+
   async generateTourSlots(tenantId: string, propertyId: string): Promise<GeneratedTourSlot[]> {
     const agents = await storage.getAgents(tenantId, propertyId);
     const settings = await storage.getTenantSettings(tenantId);
     const leadTimeHours = settings.tourLeadTimeHours || 2;
 
+    console.log(`[AVAILABILITY] Property ${propertyId}: found ${agents.length} agents`);
+
     const schedules: Array<{ agentId?: string; agentName?: string; schedule: Record<string, WorkDaySchedule> }> = [];
 
-    // First try: use each agent's individual work schedule
     if (agents.length > 0) {
       for (const agent of agents) {
         const ws = agent.workSchedule as Record<string, WorkDaySchedule> | null;
@@ -101,11 +127,12 @@ export class AvailabilityEngine {
       }
     }
 
-    // Fallback: if no agents have schedules, use tenant-level business hours.
-    // Slots generated this way have no agentId — any agent can be assigned later.
     if (schedules.length === 0) {
       const bh = settings.businessHours || DEFAULT_BUSINESS_HOURS;
       schedules.push({ schedule: bh as Record<string, WorkDaySchedule> });
+      console.log(`[AVAILABILITY] No agent schedules found, using business hours fallback`);
+    } else {
+      console.log(`[AVAILABILITY] Using ${schedules.length} agent schedule(s)`);
     }
 
     const now = new Date();
@@ -113,6 +140,8 @@ export class AvailabilityEngine {
     const endDate = new Date(now.getTime() + DAYS_AHEAD * 24 * 60 * 60 * 1000);
 
     const blockedSlots = await storage.getBookedSlotsForProperty(tenantId, propertyId, now, endDate);
+    console.log(`[AVAILABILITY] Found ${blockedSlots.length} blocked slots (booked/locked/pms-blocked)`);
+
     const isAgentBlocked = (agentId: string | undefined, start: Date, end: Date): boolean => {
       return blockedSlots.some(slot => {
         if (slot.status === "SOFT_LOCK" && slot.lockExpiresAt && slot.lockExpiresAt <= now) return false;
@@ -175,6 +204,10 @@ export class AvailabilityEngine {
         uniqueTimeSlots.push(slot);
       }
     }
+
+    const firstSlot = uniqueTimeSlots[0]?.startTime.toISOString() || "none";
+    const lastSlot = uniqueTimeSlots[uniqueTimeSlots.length - 1]?.startTime.toISOString() || "none";
+    console.log(`[AVAILABILITY] Result: ${allSlots.length} raw → ${uniqueTimeSlots.length} unique slots (${firstSlot} to ${lastSlot})`);
 
     return uniqueTimeSlots;
   }
