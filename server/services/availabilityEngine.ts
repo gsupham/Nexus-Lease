@@ -106,7 +106,65 @@ export class AvailabilityEngine {
 
   async getSlotsForDate(tenantId: string, propertyId: string, targetDate: string): Promise<GeneratedTourSlot[]> {
     const allSlots = await this.generateTourSlots(tenantId, propertyId);
-    return allSlots.filter(slot => slot.startTime.toISOString().split("T")[0] === targetDate);
+    
+    const normalizedTarget = this.normalizeDate(targetDate, allSlots);
+    console.log(`[AVAILABILITY] getSlotsForDate: raw input="${targetDate}" → normalized="${normalizedTarget}"`);
+    
+    const filtered = allSlots.filter(slot => slot.startTime.toISOString().split("T")[0] === normalizedTarget);
+    
+    if (filtered.length === 0 && allSlots.length > 0) {
+      const availDates = Array.from(new Set(allSlots.map(s => s.startTime.toISOString().split("T")[0])));
+      console.warn(`[AVAILABILITY] getSlotsForDate: 0 slots matched "${normalizedTarget}". Available dates: ${availDates.join(', ')}`);
+    }
+    
+    return filtered;
+  }
+
+  private normalizeDate(input: string, allSlots: GeneratedTourSlot[]): string {
+    const availDates = allSlots.map(s => s.startTime.toISOString().split("T")[0]);
+    
+    if (/^\d{4}-\d{2}-\d{2}$/.test(input)) {
+      if (availDates.includes(input)) return input;
+      
+      const inputMonthDay = input.substring(5);
+      const yearCorrected = availDates.find(d => d.substring(5) === inputMonthDay);
+      if (yearCorrected) {
+        console.warn(`[AVAILABILITY] AI passed wrong year: "${input}" → corrected to "${yearCorrected}"`);
+        return yearCorrected;
+      }
+      return input;
+    }
+    
+    const parsed = new Date(input);
+    if (!isNaN(parsed.getTime())) {
+      const iso = parsed.toISOString().split("T")[0];
+      if (availDates.includes(iso)) {
+        console.log(`[AVAILABILITY] Normalized non-standard date "${input}" → "${iso}"`);
+        return iso;
+      }
+      const isoMonthDay = iso.substring(5);
+      const yearCorrected = availDates.find(d => d.substring(5) === isoMonthDay);
+      if (yearCorrected) {
+        console.warn(`[AVAILABILITY] AI passed wrong year via parsed date: "${input}" → "${yearCorrected}"`);
+        return yearCorrected;
+      }
+      return iso;
+    }
+    
+    const dayNames = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+    const lowerInput = input.toLowerCase().trim();
+    const dayIndex = dayNames.indexOf(lowerInput);
+    if (dayIndex !== -1) {
+      const match = allSlots.find(s => s.startTime.getDay() === dayIndex);
+      if (match) {
+        const iso = match.startTime.toISOString().split("T")[0];
+        console.log(`[AVAILABILITY] Resolved day name "${input}" → "${iso}"`);
+        return iso;
+      }
+    }
+    
+    console.warn(`[AVAILABILITY] Could not normalize date "${input}", using as-is`);
+    return input;
   }
 
   async generateTourSlots(tenantId: string, propertyId: string): Promise<GeneratedTourSlot[]> {

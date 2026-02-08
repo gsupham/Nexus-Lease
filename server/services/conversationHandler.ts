@@ -149,6 +149,8 @@ Guidelines:
 - Keep responses concise but informative
 - Never fabricate information — only share data from tool results
 
+CRITICAL DATE RULE: When calling checkAvailability with a preferredDate, you MUST copy the EXACT date string from the availableDays data returned by the previous checkAvailability call. Do NOT construct dates yourself — always use the exact "date" field values (e.g. "2026-02-10") from the tool response.
+
 When presenting units, highlight key selling points like rent, bedrooms, bathrooms, square footage, and notable amenities.
 When presenting available tour times, group them by date for easy reading.`;
 
@@ -295,7 +297,8 @@ function buildSystemPrompt(
 
   const basePrompt = tenantSettings.aiSystemPrompt || DEFAULT_SYSTEM_PROMPT;
 
-  return `${basePrompt}${contactLine}${channelGuidance}`;
+  const currentDate = new Date().toISOString().split("T")[0];
+  return `${basePrompt}${contactLine}${channelGuidance}\n\nToday's date: ${currentDate}`;
 }
 
 async function executeToolCall(name: string, args: Record<string, unknown>, tenantId: string): Promise<string> {
@@ -391,7 +394,7 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
       return JSON.stringify({
         propertyId: property.id, propertyName: property.name,
         availableDays: summary.availableDays, totalSlots: summary.totalSlots,
-        message: "Ask the prospect which date works best for them, then call checkAvailability again with their preferredDate to get specific time slots.",
+        message: "Ask the prospect which date works best for them, then call checkAvailability again with preferredDate set to the EXACT date string from this list (e.g. '2026-02-10'). Do NOT modify the year or construct dates yourself.",
       });
     }
 

@@ -53,7 +53,8 @@ function buildSystemPrompt(tenantSettings: TenantSettings = {}): string {
 
   const basePrompt = tenantSettings.aiSystemPrompt || DEFAULT_SYSTEM_PROMPT;
 
-  return `${basePrompt}${contactLine}\n\nCHANNEL: WEBSITE CHAT — Be conversational and helpful. You can use moderate detail.`;
+  const currentDate = new Date().toISOString().split("T")[0];
+  return `${basePrompt}${contactLine}\n\nCHANNEL: WEBSITE CHAT — Be conversational and helpful. You can use moderate detail.\n\nToday's date: ${currentDate}`;
 }
 
 async function executeToolCall(name: string, args: Record<string, unknown>, tenantId: string): Promise<string> {
@@ -146,14 +147,18 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
     case "checkAvailability": {
       const propertyIdArg = args.propertyId as string;
       const preferredDate = args.preferredDate as string | undefined;
+      console.log(`[CHECK AVAIL] Called with propertyId="${propertyIdArg}", preferredDate="${preferredDate || 'NONE'}", all args:`, JSON.stringify(args));
       const property = await storage.resolveProperty(tenantId, propertyIdArg);
       if (!property) return JSON.stringify({ error: `Property not found for "${propertyIdArg}". Please search for properties first to get the correct property ID.` });
+      console.log(`[CHECK AVAIL] Resolved to property: ${property.name} (${property.id})`);
 
       if (preferredDate) {
         const slots = await availabilityEngine.getSlotsForDate(property.tenantId, property.id, preferredDate);
+        console.log(`[CHECK AVAIL] getSlotsForDate("${preferredDate}") returned ${slots.length} slots`);
 
         if (slots.length === 0) {
           const summary = await availabilityEngine.getAvailabilitySummary(property.tenantId, property.id);
+          console.log(`[CHECK AVAIL] No slots for "${preferredDate}", returning ${summary.availableDays.length} alternative days`);
           return JSON.stringify({
             propertyId: property.id,
             propertyName: property.name,
@@ -186,7 +191,7 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         propertyName: property.name,
         availableDays: summary.availableDays,
         totalSlots: summary.totalSlots,
-        message: "Ask the prospect which date works best for them, then call checkAvailability again with their preferredDate to get specific time slots.",
+        message: "Ask the prospect which date works best for them, then call checkAvailability again with preferredDate set to the EXACT date string from this list (e.g. '2026-02-10'). Do NOT modify the year or construct dates yourself.",
       });
     }
 
