@@ -103,9 +103,16 @@ export async function sendBookingConfirmation(data: BookingConfirmationData): Pr
       sendOptions.reply_to = data.tenantReplyToEmail;
     }
 
-    await client.emails.send(sendOptions as any);
+    console.log(`[EmailService] Sending booking confirmation FROM=${senderEmail} TO=${data.prospectEmail}`);
+    const result = await client.emails.send(sendOptions as any);
+    console.log(`[EmailService] Resend response:`, JSON.stringify(result));
 
-    console.log(`[EmailService] Booking confirmation sent to ${data.prospectEmail}`);
+    if (result.error) {
+      console.error(`[EmailService] Resend rejected email:`, result.error);
+      return false;
+    }
+
+    console.log(`[EmailService] Booking confirmation sent to ${data.prospectEmail} (id: ${result.data?.id})`);
     return true;
   } catch (error) {
     console.error('[EmailService] Failed to send booking confirmation:', error);
@@ -162,14 +169,21 @@ export async function sendAgentTourNotification(data: AgentNotificationData): Pr
     `;
 
     const senderEmail = data.tenantFromEmail || fromEmail || 'noreply@resend.dev';
-    await client.emails.send({
+    console.log(`[EmailService] Sending agent notification FROM=${senderEmail} TO=${data.agentEmail}`);
+    const result = await client.emails.send({
       from: senderEmail,
       to: data.agentEmail,
       subject,
       html,
     } as any);
+    console.log(`[EmailService] Resend response:`, JSON.stringify(result));
 
-    console.log(`[EmailService] Agent notification sent to ${data.agentEmail}`);
+    if (result.error) {
+      console.error(`[EmailService] Resend rejected email:`, result.error);
+      return false;
+    }
+
+    console.log(`[EmailService] Agent notification sent to ${data.agentEmail} (id: ${result.data?.id})`);
     return true;
   } catch (error) {
     console.error('[EmailService] Failed to send agent notification:', error);

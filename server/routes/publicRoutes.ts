@@ -252,14 +252,18 @@ router.post("/properties/:id/book-tour", asyncHandler(async (req: Request, res: 
   const notificationResults = { prospectEmail: false, prospectSms: false, agentEmail: false, agentSms: false };
 
   try {
-    await sendBookingConfirmation({
+    const emailSent = await sendBookingConfirmation({
       prospectName, prospectEmail, propertyName: property.name,
       propertyAddress: property.address, tourStart, tourEnd, agentName,
       tenantName: tenant?.name, tenantFromEmail: tenantSettings.fromEmail || undefined,
       tenantReplyToEmail: tenantSettings.replyToEmail || undefined, tenantTimezone: tz,
     });
-    notificationResults.prospectEmail = true;
-    console.log(`[NOTIFICATION] Prospect email sent to ${prospectEmail}`);
+    notificationResults.prospectEmail = emailSent;
+    if (emailSent) {
+      console.log(`[NOTIFICATION] Prospect email sent to ${prospectEmail}`);
+    } else {
+      console.error(`[NOTIFICATION ERROR] Prospect email to ${prospectEmail} was rejected by email service`);
+    }
   } catch (err: any) {
     console.error(`[NOTIFICATION ERROR] Prospect email to ${prospectEmail} failed:`, err?.message || err);
   }
@@ -277,14 +281,18 @@ router.post("/properties/:id/book-tour", asyncHandler(async (req: Request, res: 
 
   if (agent?.email) {
     try {
-      await sendAgentTourNotification({
+      const agentEmailSent = await sendAgentTourNotification({
         agentName: agent.name, agentEmail: agent.email, prospectName, prospectPhone, prospectEmail,
         propertyName: property.name, propertyAddress: property.address, tourStart, tourEnd,
         preferredBedrooms: preferredBedrooms || null, preferredBudget: preferredBudget || null,
         tenantName: tenant?.name, tenantFromEmail: tenantSettings.fromEmail || undefined, tenantTimezone: tz,
       });
-      notificationResults.agentEmail = true;
-      console.log(`[NOTIFICATION] Agent email sent to ${agent.email}`);
+      notificationResults.agentEmail = agentEmailSent;
+      if (agentEmailSent) {
+        console.log(`[NOTIFICATION] Agent email sent to ${agent.email}`);
+      } else {
+        console.error(`[NOTIFICATION ERROR] Agent email to ${agent.email} was rejected by email service`);
+      }
     } catch (err: any) {
       console.error(`[NOTIFICATION ERROR] Agent email to ${agent.email} failed:`, err?.message || err);
     }
