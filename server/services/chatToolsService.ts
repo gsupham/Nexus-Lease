@@ -279,50 +279,82 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         hour: 'numeric', minute: '2-digit', timeZone: tz, timeZoneName: 'short',
       });
 
-      sendBookingConfirmation({
-        prospectName,
-        prospectEmail,
-        propertyName: property.name,
-        propertyAddress: property.address,
-        tourStart,
-        tourEnd,
-        agentName,
-        tenantName: tenant?.name,
-        tenantFromEmail: tenantSettings.fromEmail || undefined,
-        tenantReplyToEmail: tenantSettings.replyToEmail || undefined,
-        tenantTimezone: tz,
-      }).catch(() => {});
+      const notificationResults = { prospectEmail: false, prospectSms: false, agentEmail: false, agentSms: false };
 
-      sendSMS(
-        prospectPhone,
-        `Hi ${prospectName}! Your tour at ${property.name} is booked for ${tourDateStr}. Address: ${property.address || 'TBD'}. ${agentName ? `Your guide: ${agentName}. ` : ''}Reply CANCEL to cancel.`
-      ).catch(() => {});
-
-      if (agent?.email) {
-        sendAgentTourNotification({
-          agentName: agent.name,
-          agentEmail: agent.email,
+      try {
+        await sendBookingConfirmation({
           prospectName,
-          prospectPhone,
           prospectEmail,
           propertyName: property.name,
           propertyAddress: property.address,
           tourStart,
           tourEnd,
-          preferredBedrooms: preferredBedrooms || null,
-          preferredBudget: preferredBudget || null,
+          agentName,
           tenantName: tenant?.name,
           tenantFromEmail: tenantSettings.fromEmail || undefined,
+          tenantReplyToEmail: tenantSettings.replyToEmail || undefined,
           tenantTimezone: tz,
-        }).catch(() => {});
+        });
+        notificationResults.prospectEmail = true;
+        console.log(`[NOTIFICATION] Prospect email sent to ${prospectEmail}`);
+      } catch (err: any) {
+        console.error(`[NOTIFICATION ERROR] Prospect email to ${prospectEmail} failed:`, err?.message || err);
+      }
+
+      try {
+        await sendSMS(
+          prospectPhone,
+          `Hi ${prospectName}! Your tour at ${property.name} is booked for ${tourDateStr}. Address: ${property.address || 'TBD'}. ${agentName ? `Your guide: ${agentName}. ` : ''}Reply CANCEL to cancel.`
+        );
+        notificationResults.prospectSms = true;
+        console.log(`[NOTIFICATION] Prospect SMS sent to ${prospectPhone}`);
+      } catch (err: any) {
+        console.error(`[NOTIFICATION ERROR] Prospect SMS to ${prospectPhone} failed:`, err?.message || err);
+      }
+
+      if (agent?.email) {
+        try {
+          await sendAgentTourNotification({
+            agentName: agent.name,
+            agentEmail: agent.email,
+            prospectName,
+            prospectPhone,
+            prospectEmail,
+            propertyName: property.name,
+            propertyAddress: property.address,
+            tourStart,
+            tourEnd,
+            preferredBedrooms: preferredBedrooms || null,
+            preferredBudget: preferredBudget || null,
+            tenantName: tenant?.name,
+            tenantFromEmail: tenantSettings.fromEmail || undefined,
+            tenantTimezone: tz,
+          });
+          notificationResults.agentEmail = true;
+          console.log(`[NOTIFICATION] Agent email sent to ${agent.email}`);
+        } catch (err: any) {
+          console.error(`[NOTIFICATION ERROR] Agent email to ${agent.email} failed:`, err?.message || err);
+        }
 
         if (agent.phone) {
-          sendSMS(
-            agent.phone,
-            `New tour booked: ${prospectName} at ${property.name} on ${tourDateStr}. Looking for: ${preferredBedrooms ? preferredBedrooms + 'BR' : 'any'}${preferredBudget ? ', $' + preferredBudget + '/mo budget' : ''}. Contact: ${prospectPhone}`
-          ).catch(() => {});
+          try {
+            await sendSMS(
+              agent.phone,
+              `New tour booked: ${prospectName} at ${property.name} on ${tourDateStr}. Looking for: ${preferredBedrooms ? preferredBedrooms + 'BR' : 'any'}${preferredBudget ? ', $' + preferredBudget + '/mo budget' : ''}. Contact: ${prospectPhone}`
+            );
+            notificationResults.agentSms = true;
+            console.log(`[NOTIFICATION] Agent SMS sent to ${agent.phone}`);
+          } catch (err: any) {
+            console.error(`[NOTIFICATION ERROR] Agent SMS to ${agent.phone} failed:`, err?.message || err);
+          }
         }
       }
+
+      console.log(`[NOTIFICATION] Summary for booking ${lockResult.lockId}:`, JSON.stringify(notificationResults));
+
+      const emailNote = notificationResults.prospectEmail
+        ? "A confirmation email has been sent."
+        : "We were unable to send a confirmation email, but your tour is still booked.";
 
       return JSON.stringify({
         success: true,
@@ -334,7 +366,8 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         tourTime: { start: tourStart.toISOString(), end: tourEnd.toISOString() },
         propertyName: property.name,
         propertyAddress: property.address,
-        message: "Tour successfully booked! A confirmation email has been sent with all the details.",
+        notifications: notificationResults,
+        message: `Tour successfully booked! ${emailNote}`,
       });
     }
 

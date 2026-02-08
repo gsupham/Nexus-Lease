@@ -1,9 +1,18 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link, useParams } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Building2, MapPin, Home, Bed, Bath, Square, ChevronRight, ArrowLeft, Phone, Mail } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Building2, MapPin, Home, Bed, Bath, Square, ChevronRight, ArrowLeft, User, Calendar, Clock, Check, AlertCircle } from "lucide-react";
+import { useState } from "react";
+
+interface PublicAgent {
+  id: string;
+  name: string;
+  role: string;
+}
 
 interface PublicUnit {
   id: string;
@@ -25,7 +34,251 @@ interface PublicProperty {
   headline: string | null;
   publicDescription: string | null;
   photos: string[];
+  agents: PublicAgent[];
   units: PublicUnit[];
+}
+
+interface AvailableDay {
+  date: string;
+  dayOfWeek: string;
+  slotCount: number;
+}
+
+interface TimeSlot {
+  startTime: string;
+  endTime: string;
+  agentId: string | null;
+}
+
+function formatTime(isoString: string, timezone: string): string {
+  const d = new Date(isoString);
+  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: timezone });
+}
+
+function formatDateLabel(dateStr: string): string {
+  const d = new Date(dateStr + "T12:00:00Z");
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+function TourBookingCalendar({ propertyId, propertyName, timezone }: { propertyId: string; propertyName: string; timezone: string }) {
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
+  const [formData, setFormData] = useState({ name: "", email: "", phone: "" });
+  const [bookingSuccess, setBookingSuccess] = useState(false);
+  const [bookingResult, setBookingResult] = useState<any>(null);
+
+  const { data: availability, isLoading: loadingDays } = useQuery<{ availableDays: AvailableDay[] }>({
+    queryKey: ["property-availability", propertyId],
+    queryFn: async () => {
+      const res = await fetch(`/api/public/properties/${propertyId}/availability`);
+      if (!res.ok) throw new Error("Failed to load availability");
+      return res.json();
+    },
+  });
+
+  const { data: daySlots, isLoading: loadingSlots } = useQuery<{ slots: TimeSlot[] }>({
+    queryKey: ["property-slots", propertyId, selectedDate],
+    queryFn: async () => {
+      const res = await fetch(`/api/public/properties/${propertyId}/availability?date=${selectedDate}`);
+      if (!res.ok) throw new Error("Failed to load time slots");
+      return res.json();
+    },
+    enabled: !!selectedDate,
+  });
+
+  const bookTourMutation = useMutation({
+    mutationFn: async (data: { startTime: string; prospectName: string; prospectEmail: string; prospectPhone: string }) => {
+      const res = await fetch(`/api/public/properties/${propertyId}/book-tour`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || "Booking failed");
+      }
+      return res.json();
+    },
+    onSuccess: (result) => {
+      setBookingSuccess(true);
+      setBookingResult(result);
+    },
+  });
+
+  const handleBook = () => {
+    if (!selectedSlot || !formData.name || !formData.email || !formData.phone) return;
+    bookTourMutation.mutate({
+      startTime: selectedSlot.startTime,
+      prospectName: formData.name,
+      prospectEmail: formData.email,
+      prospectPhone: formData.phone,
+    });
+  };
+
+  if (bookingSuccess) {
+    return (
+      <Card data-testid="card-booking-success">
+        <CardContent className="p-6 text-center">
+          <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-3">
+            <Check className="h-6 w-6 text-green-600" />
+          </div>
+          <h3 className="font-semibold text-lg mb-1">Tour Booked!</h3>
+          <p className="text-sm text-muted-foreground mb-3">
+            Your tour at {propertyName} has been scheduled.
+          </p>
+          {bookingResult?.agentName && (
+            <p className="text-sm mb-2">
+              <span className="font-medium">Your guide:</span> {bookingResult.agentName}
+            </p>
+          )}
+          {selectedSlot && (
+            <p className="text-sm text-muted-foreground">
+              {formatDateLabel(selectedDate!)} at {formatTime(selectedSlot.startTime, timezone)}
+            </p>
+          )}
+          <Button
+            variant="outline"
+            className="mt-4"
+            onClick={() => { setBookingSuccess(false); setSelectedSlot(null); setSelectedDate(null); setFormData({ name: "", email: "", phone: "" }); }}
+            data-testid="button-book-another"
+          >
+            Book Another Tour
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card data-testid="card-tour-booking">
+      <CardContent className="p-6">
+        <div className="flex items-center gap-2 mb-4">
+          <Calendar className="h-5 w-5 text-primary" />
+          <h3 className="font-semibold">Schedule a Tour</h3>
+        </div>
+
+        {loadingDays ? (
+          <div className="space-y-2">
+            <div className="h-8 bg-muted rounded animate-pulse" />
+            <div className="h-8 bg-muted rounded animate-pulse" />
+          </div>
+        ) : !availability?.availableDays?.length ? (
+          <p className="text-sm text-muted-foreground">No tour times available at the moment.</p>
+        ) : (
+          <>
+            <p className="text-sm text-muted-foreground mb-3">Pick a day:</p>
+            <div className="grid grid-cols-2 gap-2 mb-4">
+              {availability.availableDays.slice(0, 10).map(day => (
+                <button
+                  key={day.date}
+                  onClick={() => { setSelectedDate(day.date); setSelectedSlot(null); }}
+                  className={`text-left text-sm p-2 rounded border transition-colors ${
+                    selectedDate === day.date
+                      ? "border-primary bg-primary/5 text-primary font-medium"
+                      : "border-border hover:border-primary/50"
+                  }`}
+                  data-testid={`button-date-${day.date}`}
+                >
+                  <div className="font-medium">{formatDateLabel(day.date)}</div>
+                  <div className="text-xs text-muted-foreground">{day.slotCount} slots</div>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {selectedDate && (
+          <>
+            {loadingSlots ? (
+              <div className="space-y-2 mb-4">
+                <div className="h-8 bg-muted rounded animate-pulse" />
+                <div className="h-8 bg-muted rounded animate-pulse" />
+              </div>
+            ) : !daySlots?.slots?.length ? (
+              <p className="text-sm text-muted-foreground mb-4">No slots available for this day.</p>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground mb-2">
+                  <Clock className="h-3.5 w-3.5 inline mr-1" />
+                  Pick a time:
+                </p>
+                <div className="grid grid-cols-2 gap-2 mb-4">
+                  {daySlots.slots.map((slot, i) => (
+                    <button
+                      key={i}
+                      onClick={() => setSelectedSlot(slot)}
+                      className={`text-sm p-2 rounded border transition-colors ${
+                        selectedSlot?.startTime === slot.startTime
+                          ? "border-primary bg-primary/5 text-primary font-medium"
+                          : "border-border hover:border-primary/50"
+                      }`}
+                      data-testid={`button-slot-${i}`}
+                    >
+                      {formatTime(slot.startTime, timezone)}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        {selectedSlot && (
+          <div className="space-y-3 border-t pt-4">
+            <p className="text-sm font-medium">Your Information</p>
+            <div>
+              <Label htmlFor="prospect-name" className="text-xs">Full Name</Label>
+              <Input
+                id="prospect-name"
+                placeholder="Jane Doe"
+                value={formData.name}
+                onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                data-testid="input-prospect-name"
+              />
+            </div>
+            <div>
+              <Label htmlFor="prospect-email" className="text-xs">Email</Label>
+              <Input
+                id="prospect-email"
+                type="email"
+                placeholder="jane@example.com"
+                value={formData.email}
+                onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
+                data-testid="input-prospect-email"
+              />
+            </div>
+            <div>
+              <Label htmlFor="prospect-phone" className="text-xs">Phone</Label>
+              <Input
+                id="prospect-phone"
+                type="tel"
+                placeholder="(555) 123-4567"
+                value={formData.phone}
+                onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
+                data-testid="input-prospect-phone"
+              />
+            </div>
+
+            {bookTourMutation.isError && (
+              <div className="flex items-center gap-2 text-destructive text-sm" data-testid="text-booking-error">
+                <AlertCircle className="h-4 w-4" />
+                <span>{(bookTourMutation.error as Error).message}</span>
+              </div>
+            )}
+
+            <Button
+              className="w-full"
+              disabled={!formData.name || !formData.email || !formData.phone || bookTourMutation.isPending}
+              onClick={handleBook}
+              data-testid="button-book-tour"
+            >
+              {bookTourMutation.isPending ? "Booking..." : "Book Tour"}
+            </Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
 }
 
 export default function PublicPropertyPage() {
@@ -206,7 +459,36 @@ export default function PublicPropertyPage() {
               )}
             </div>
 
-            <div>
+            <div className="space-y-6">
+              {property.agents && property.agents.length > 0 && (
+                <Card data-testid="card-leasing-team">
+                  <CardContent className="p-6">
+                    <h3 className="font-semibold mb-4">Leasing Team</h3>
+                    <div className="space-y-3">
+                      {property.agents.map(agent => (
+                        <div key={agent.id} className="flex items-center gap-3" data-testid={`agent-${agent.id}`}>
+                          <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                            <User className="h-5 w-5 text-primary/60" />
+                          </div>
+                          <div>
+                            <p className="font-medium text-sm">{agent.name}</p>
+                            <p className="text-xs text-muted-foreground capitalize">
+                              {agent.role === "AGENT" ? "Leasing Agent" : agent.role === "MANAGER" ? "Property Manager" : agent.role}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              <TourBookingCalendar
+                propertyId={property.id}
+                propertyName={property.name}
+                timezone={property.timezone || "America/Chicago"}
+              />
+
               <Card className="sticky top-4">
                 <CardContent className="p-6">
                   <h3 className="font-semibold mb-4">Property Details</h3>
@@ -224,20 +506,6 @@ export default function PublicPropertyPage() {
                       <dd className="font-medium text-green-700">{vacantUnits.length} units</dd>
                     </div>
                   </dl>
-
-                  <hr className="my-4" />
-
-                  <h3 className="font-semibold mb-3">Contact Us</h3>
-                  <div className="space-y-2 text-sm">
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Phone className="h-4 w-4" />
-                      <span>(555) 123-4567</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Mail className="h-4 w-4" />
-                      <span>leasing@nexusproperties.com</span>
-                    </div>
-                  </div>
                 </CardContent>
               </Card>
             </div>

@@ -5,6 +5,9 @@ import { z } from "zod";
 import { DEFAULT_TENANT_ID } from "../services/mockDataService";
 import { startChatSession, processChatMessage } from "../services/chatToolsService";
 import { insertContactSubmissionSchema } from "@shared/schema";
+import { availabilityEngine } from "../services/availabilityEngine";
+import { sendBookingConfirmation, sendAgentTourNotification } from "../services/emailService";
+import { sendSMS } from "../services/twilioClient";
 
 // ============================================================================
 // PUBLIC ROUTES — Unauthenticated endpoints for the prospect-facing portal
@@ -60,6 +63,7 @@ router.get("/properties/:id", asyncHandler(async (req: Request, res: Response) =
   }
   
   const units = await storage.getPublishedUnitsForProperty(property.id);
+  const allAgents = await storage.getAgents(property.tenantId, property.id);
   
   const publicProperty = {
     id: property.id,
@@ -69,6 +73,11 @@ router.get("/properties/:id", asyncHandler(async (req: Request, res: Response) =
     headline: property.headline,
     publicDescription: property.publicDescription,
     photos: property.photos || [],
+    agents: allAgents.map(a => ({
+      id: a.id,
+      name: a.name,
+      role: a.role,
+    })),
     units: units.map(u => ({
       id: u.id,
       unitNumber: u.unitNumber,
@@ -149,6 +158,160 @@ router.post("/contact", asyncHandler(async (req: Request, res: Response) => {
 
   const submission = await storage.createContactSubmission(parsed.data);
   sendSuccess(res, { id: submission.id });
+}));
+
+router.get("/properties/:id/availability", asyncHandler(async (req: Request, res: Response) => {
+  const propertyId = req.params.id as string;
+  const date = req.query.date as string | undefined;
+  const property = await storage.getPublishedPropertyById(propertyId);
+  if (!property) {
+    return sendNotFound(res, "Property");
+  }
+
+  if (date) {
+    const slots = await availabilityEngine.getSlotsForDate(property.tenantId, property.id, date);
+    sendSuccess(res, {
+      propertyId: property.id,
+      propertyName: property.name,
+      requestedDate: date,
+      slots: slots.map(s => ({
+        startTime: s.startTime.toISOString(),
+        endTime: s.endTime.toISOString(),
+        agentId: s.agentId || null,
+      })),
+    });
+  } else {
+    const summary = await availabilityEngine.getAvailabilitySummary(property.tenantId, property.id);
+    sendSuccess(res, {
+      propertyId: property.id,
+      propertyName: property.name,
+      ...summary,
+    });
+  }
+}));
+
+const bookTourSchema = z.object({
+  propertyId: z.string().min(1),
+  startTime: z.string().min(1),
+  prospectName: z.string().min(1, "Name is required"),
+  prospectEmail: z.string().email("Valid email is required"),
+  prospectPhone: z.string().min(7, "Phone number is required"),
+  preferredBedrooms: z.number().optional(),
+  preferredBudget: z.number().optional(),
+});
+
+router.post("/properties/:id/book-tour", asyncHandler(async (req: Request, res: Response) => {
+  const propertyId = req.params.id as string;
+  const property = await storage.getPublishedPropertyById(propertyId);
+  if (!property) {
+    return sendNotFound(res, "Property");
+  }
+
+  const parsed = bookTourSchema.safeParse({ ...req.body, propertyId });
+  if (!parsed.success) {
+    return sendValidationError(res, formatZodErrors(parsed.error.errors));
+  }
+
+  const { startTime: startTimeStr, prospectName, prospectEmail, prospectPhone,
+    preferredBedrooms, preferredBudget } = parsed.data;
+
+  const tourStart = new Date(startTimeStr);
+  if (isNaN(tourStart.getTime())) {
+    return sendError(res, "Invalid start time format", 400);
+  }
+  const tourEnd = new Date(tourStart.getTime() + 60 * 60 * 1000);
+
+  const prospectId = `prospect_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+  const lockResult = await availabilityEngine.requestPropertySoftLock(
+    property.tenantId, prospectId, property.id, tourStart, tourEnd
+  );
+
+  if (!lockResult.success) {
+    return sendError(res, lockResult.reason || "This time slot is no longer available", 409);
+  }
+
+  await storage.createOrUpdateLeadConversation({
+    tenantId: property.tenantId, prospectId, prospectName, prospectPhone, prospectEmail,
+    source: "WEBSITE_CHAT", currentState: "SOFT_LOCKED",
+    activePropertyId: property.id, activeUnitId: null,
+    preferredBedrooms: preferredBedrooms || null, preferredBudget: preferredBudget || null,
+    tourStartTime: tourStart, tourEndTime: tourEnd,
+  });
+
+  const tenant = await storage.getTenant(property.tenantId);
+  const tenantSettings = await storage.getTenantSettings(property.tenantId);
+  const agent = lockResult.agentId ? await storage.getAgent(property.tenantId, lockResult.agentId) : null;
+  const agentName = agent?.name;
+  const tz = tenantSettings.timezone || 'America/Chicago';
+  const tourDateStr = tourStart.toLocaleString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric',
+    hour: 'numeric', minute: '2-digit', timeZone: tz, timeZoneName: 'short',
+  });
+
+  const notificationResults = { prospectEmail: false, prospectSms: false, agentEmail: false, agentSms: false };
+
+  try {
+    await sendBookingConfirmation({
+      prospectName, prospectEmail, propertyName: property.name,
+      propertyAddress: property.address, tourStart, tourEnd, agentName,
+      tenantName: tenant?.name, tenantFromEmail: tenantSettings.fromEmail || undefined,
+      tenantReplyToEmail: tenantSettings.replyToEmail || undefined, tenantTimezone: tz,
+    });
+    notificationResults.prospectEmail = true;
+    console.log(`[NOTIFICATION] Prospect email sent to ${prospectEmail}`);
+  } catch (err: any) {
+    console.error(`[NOTIFICATION ERROR] Prospect email to ${prospectEmail} failed:`, err?.message || err);
+  }
+
+  try {
+    await sendSMS(
+      prospectPhone,
+      `Hi ${prospectName}! Your tour at ${property.name} is booked for ${tourDateStr}. Address: ${property.address || 'TBD'}. ${agentName ? `Your guide: ${agentName}. ` : ''}Reply CANCEL to cancel.`
+    );
+    notificationResults.prospectSms = true;
+    console.log(`[NOTIFICATION] Prospect SMS sent to ${prospectPhone}`);
+  } catch (err: any) {
+    console.error(`[NOTIFICATION ERROR] Prospect SMS to ${prospectPhone} failed:`, err?.message || err);
+  }
+
+  if (agent?.email) {
+    try {
+      await sendAgentTourNotification({
+        agentName: agent.name, agentEmail: agent.email, prospectName, prospectPhone, prospectEmail,
+        propertyName: property.name, propertyAddress: property.address, tourStart, tourEnd,
+        preferredBedrooms: preferredBedrooms || null, preferredBudget: preferredBudget || null,
+        tenantName: tenant?.name, tenantFromEmail: tenantSettings.fromEmail || undefined, tenantTimezone: tz,
+      });
+      notificationResults.agentEmail = true;
+      console.log(`[NOTIFICATION] Agent email sent to ${agent.email}`);
+    } catch (err: any) {
+      console.error(`[NOTIFICATION ERROR] Agent email to ${agent.email} failed:`, err?.message || err);
+    }
+
+    if (agent.phone) {
+      try {
+        await sendSMS(
+          agent.phone,
+          `New tour booked: ${prospectName} at ${property.name} on ${tourDateStr}. Looking for: ${preferredBedrooms ? preferredBedrooms + 'BR' : 'any'}${preferredBudget ? ', $' + preferredBudget + '/mo budget' : ''}. Contact: ${prospectPhone}`
+        );
+        notificationResults.agentSms = true;
+      } catch (err: any) {
+        console.error(`[NOTIFICATION ERROR] Agent SMS to ${agent.phone} failed:`, err?.message || err);
+      }
+    }
+  }
+
+  console.log(`[NOTIFICATION] Direct booking summary for ${lockResult.lockId}:`, JSON.stringify(notificationResults));
+
+  sendSuccess(res, {
+    success: true,
+    lockId: lockResult.lockId,
+    agentName: agentName || "A leasing agent will be assigned",
+    tourTime: { start: tourStart.toISOString(), end: tourEnd.toISOString() },
+    propertyName: property.name,
+    notifications: notificationResults,
+  }, 201);
 }));
 
 export default router;
