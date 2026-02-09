@@ -61,11 +61,19 @@ function formatDateTime(date: Date | string, timezone?: string): string {
   return d.toLocaleString('en-US', options);
 }
 
+export interface UnitAvailabilitySummary {
+  bedroomLabel: string;
+  available: boolean;
+}
+
 export interface BookingConfirmationData {
   prospectName: string;
   prospectEmail: string;
   propertyName?: string;
   propertyAddress?: string;
+  propertyDescription?: string;
+  propertyAmenities?: string[];
+  unitAvailability?: UnitAvailabilitySummary[];
   tourStart: Date | string;
   tourEnd: Date | string;
   agentName?: string;
@@ -73,6 +81,23 @@ export interface BookingConfirmationData {
   tenantFromEmail?: string;
   tenantReplyToEmail?: string;
   tenantTimezone?: string;
+  icsContent?: string;
+}
+
+function buildUnitAvailabilityHtml(units: UnitAvailabilitySummary[]): string {
+  if (!units || units.length === 0) return '';
+  const items = units.map(u => {
+    if (u.available) {
+      return `<span style="display: inline-block; background: #dcfce7; color: #166534; padding: 4px 10px; border-radius: 4px; margin: 2px 4px; font-size: 13px;">${u.bedroomLabel} Available</span>`;
+    }
+    return `<span style="display: inline-block; background: #fee2e2; color: #991b1b; padding: 4px 10px; border-radius: 4px; margin: 2px 4px; font-size: 13px;">${u.bedroomLabel} Sold Out</span>`;
+  });
+  return `
+    <div style="margin: 16px 0;">
+      <p style="font-weight: 600; margin-bottom: 8px;">Unit Availability:</p>
+      <div>${items.join('')}</div>
+    </div>
+  `;
 }
 
 export async function sendBookingConfirmation(data: BookingConfirmationData): Promise<boolean> {
@@ -80,6 +105,16 @@ export async function sendBookingConfirmation(data: BookingConfirmationData): Pr
     const { client, fromEmail } = await getResendClient();
 
     const subject = `Tour Scheduled - ${data.propertyName || 'Your Upcoming Tour'}`;
+
+    const amenitiesHtml = data.propertyAmenities && data.propertyAmenities.length > 0
+      ? `<div style="margin: 16px 0;">
+           <p style="font-weight: 600; margin-bottom: 8px;">Amenities:</p>
+           <p style="margin: 0; color: #374151;">${data.propertyAmenities.join(' &bull; ')}</p>
+         </div>`
+      : '';
+
+    const unitAvailabilityHtml = buildUnitAvailabilityHtml(data.unitAvailability || []);
+
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
         <h2 style="color: #2563eb;">Tour Scheduled!</h2>
@@ -91,6 +126,9 @@ export async function sendBookingConfirmation(data: BookingConfirmationData): Pr
           <p style="margin: 4px 0;"><strong>Date & Time:</strong> ${formatDateTime(data.tourStart, data.tenantTimezone)}</p>
           ${data.agentName ? `<p style="margin: 4px 0;"><strong>Your Guide:</strong> ${data.agentName}</p>` : ''}
         </div>
+        ${data.propertyDescription ? `<p style="color: #374151; margin: 12px 0;">${data.propertyDescription}</p>` : ''}
+        ${amenitiesHtml}
+        ${unitAvailabilityHtml}
         <p>Please arrive a few minutes early. Your leasing agent will show you available units that match what you're looking for.</p>
         <p>If you need to cancel or reschedule, you can chat with us anytime on our website.</p>
         <p>We look forward to meeting you!</p>
@@ -107,6 +145,13 @@ export async function sendBookingConfirmation(data: BookingConfirmationData): Pr
     };
     if (data.tenantReplyToEmail) {
       sendOptions.reply_to = data.tenantReplyToEmail;
+    }
+    if (data.icsContent) {
+      sendOptions.attachments = [{
+        filename: 'tour-appointment.ics',
+        content: Buffer.from(data.icsContent).toString('base64'),
+        type: 'text/calendar',
+      }];
     }
 
     const result = await client.emails.send(sendOptions as any);
@@ -163,7 +208,7 @@ export async function sendAgentTourNotification(data: AgentNotificationData): Pr
         <h3 style="color: #374151;">Prospect Details</h3>
         <div style="background: #f3f4f6; border-radius: 8px; padding: 16px; margin: 16px 0;">
           <p style="margin: 4px 0;"><strong>Name:</strong> ${data.prospectName}</p>
-          <p style="margin: 4px 0;"><strong>Phone:</strong> ${data.prospectPhone}</p>
+          ${data.prospectPhone ? `<p style="margin: 4px 0;"><strong>Phone:</strong> ${data.prospectPhone}</p>` : ''}
           <p style="margin: 4px 0;"><strong>Email:</strong> ${data.prospectEmail}</p>
           ${preferenceLines.join('\n          ')}
         </div>

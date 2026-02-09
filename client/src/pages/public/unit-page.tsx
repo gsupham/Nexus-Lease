@@ -1,21 +1,10 @@
-// ============================================================================
-// PUBLIC UNIT PAGE — Read-Only Unit Details
-// ============================================================================
-// This page displays unit information (photos, amenities, rent, floor plan)
-// to prospects browsing the public portal. It does NOT contain booking forms.
-//
-// Tour scheduling is handled by the AI chatbot. The "Schedule a Tour" button
-// on this page opens the chat widget, which is the primary booking interface.
-// This is by design — the chatbot collects intake preferences (bedrooms,
-// budget, contact info) and books property-level tours with available agents.
-// ============================================================================
-
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Building2, MapPin, Home, Bed, Bath, Square, ArrowLeft, Check, Calendar, ExternalLink, MessageCircle } from "lucide-react";
+import { Building2, MapPin, Home, Bed, Bath, Square, ArrowLeft, Check, ExternalLink } from "lucide-react";
+import BookTourModal from "@/components/BookTourModal";
 
 interface PublicUnitProperty {
   id: string;
@@ -40,10 +29,6 @@ interface PublicUnit {
   status: string;
   property: PublicUnitProperty | null;
 }
-
-const openChatWidget = () => {
-  window.dispatchEvent(new CustomEvent("open-chat"));
-};
 
 export default function PublicUnitPage() {
   const { propertyId, unitId } = useParams<{ propertyId: string; unitId: string }>();
@@ -215,18 +200,23 @@ export default function PublicUnitPage() {
                     </div>
                   )}
 
-                  <Button
-                    className="w-full mb-3"
-                    size="lg"
-                    onClick={openChatWidget}
-                    data-testid="button-schedule-tour"
-                  >
-                    <MessageCircle className="h-4 w-4 mr-2" />
-                    Schedule a Tour
-                  </Button>
+                  {unit.property && (
+                    <div className="mb-3">
+                      <BookTourModal
+                        propertyId={unit.property.id}
+                        propertyName={unit.property.name}
+                        timezone={unit.property.timezone || "America/Chicago"}
+                        trigger={
+                          <Button className="w-full" size="lg" data-testid="button-schedule-tour">
+                            Book a Tour
+                          </Button>
+                        }
+                      />
+                    </div>
+                  )}
 
                   <p className="text-sm text-muted-foreground text-center">
-                    Chat with our AI assistant to find the perfect tour time
+                    Schedule a tour to visit this property in person
                   </p>
 
                   <hr className="my-4" />

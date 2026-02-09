@@ -6,8 +6,9 @@ import { DEFAULT_TENANT_ID } from "../services/mockDataService";
 import { startChatSession, processChatMessage } from "../services/chatToolsService";
 import { insertContactSubmissionSchema } from "@shared/schema";
 import { availabilityEngine } from "../services/availabilityEngine";
-import { sendBookingConfirmation, sendAgentTourNotification } from "../services/emailService";
+import { sendBookingConfirmation, sendAgentTourNotification, type UnitAvailabilitySummary } from "../services/emailService";
 import { sendSMS } from "../services/twilioClient";
+import { generateIcsContent } from "../services/icsGenerator";
 
 // ============================================================================
 // PUBLIC ROUTES — Unauthenticated endpoints for the prospect-facing portal
@@ -195,8 +196,9 @@ const bookTourSchema = z.object({
   startTime: z.string().min(1),
   prospectName: z.string().min(1, "Name is required"),
   prospectEmail: z.string().email("Valid email is required"),
-  prospectPhone: z.string().min(7, "Phone number is required"),
+  prospectPhone: z.string().optional(),
   preferredBedrooms: z.number().optional(),
+  preferredBathrooms: z.number().optional(),
   preferredBudget: z.number().optional(),
 });
 
@@ -232,7 +234,7 @@ router.post("/properties/:id/book-tour", asyncHandler(async (req: Request, res: 
   }
 
   await storage.createOrUpdateLeadConversation({
-    tenantId: property.tenantId, prospectId, prospectName, prospectPhone, prospectEmail,
+    tenantId: property.tenantId, prospectId, prospectName, prospectPhone: prospectPhone || "", prospectEmail,
     source: "WEBSITE_CHAT", currentState: "SOFT_LOCKED",
     activePropertyId: property.id, activeUnitId: null,
     preferredBedrooms: preferredBedrooms || null, preferredBudget: preferredBudget || null,
@@ -251,10 +253,48 @@ router.post("/properties/:id/book-tour", asyncHandler(async (req: Request, res: 
 
   const notificationResults = { prospectEmail: false, prospectSms: false, agentEmail: false, agentSms: false };
 
+  const allUnits = await storage.getPublishedUnitsForProperty(property.id);
+  const bedroomTypes = new Map<number, boolean>();
+  for (const u of allUnits) {
+    const beds = u.bedrooms;
+    if (!bedroomTypes.has(beds)) {
+      bedroomTypes.set(beds, false);
+    }
+    if (u.status === "Vacant") {
+      bedroomTypes.set(beds, true);
+    }
+  }
+  const unitAvailability: UnitAvailabilitySummary[] = Array.from(bedroomTypes.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([beds, available]) => ({
+      bedroomLabel: beds === 0 ? "Studios" : `${beds}-Bedroom`,
+      available,
+    }));
+
+  const allAmenities = new Set<string>();
+  for (const u of allUnits) {
+    if (u.amenities) {
+      for (const a of u.amenities) allAmenities.add(a);
+    }
+  }
+
+  const icsContent = generateIcsContent({
+    summary: `Property Tour - ${property.name}`,
+    description: `Tour at ${property.name}${agentName ? ` with ${agentName}` : ''}. Address: ${property.address || 'TBD'}`,
+    location: property.address || '',
+    startTime: tourStart,
+    endTime: tourEnd,
+    organizerName: tenant?.name,
+  });
+
   try {
     const emailSent = await sendBookingConfirmation({
       prospectName, prospectEmail, propertyName: property.name,
       propertyAddress: property.address, tourStart, tourEnd, agentName,
+      propertyDescription: property.publicDescription || undefined,
+      propertyAmenities: allAmenities.size > 0 ? Array.from(allAmenities) : undefined,
+      unitAvailability,
+      icsContent,
       tenantName: tenant?.name, tenantFromEmail: tenantSettings.fromEmail || undefined,
       tenantReplyToEmail: tenantSettings.replyToEmail || undefined, tenantTimezone: tz,
     });
@@ -268,21 +308,23 @@ router.post("/properties/:id/book-tour", asyncHandler(async (req: Request, res: 
     console.error(`[NOTIFICATION ERROR] Prospect email to ${prospectEmail} failed:`, err?.message || err);
   }
 
-  try {
-    await sendSMS(
-      prospectPhone,
-      `Hi ${prospectName}! Your tour at ${property.name} is booked for ${tourDateStr}. Address: ${property.address || 'TBD'}. ${agentName ? `Your guide: ${agentName}. ` : ''}Reply CANCEL to cancel.`
-    );
-    notificationResults.prospectSms = true;
-    console.log(`[NOTIFICATION] Prospect SMS sent to ${prospectPhone}`);
-  } catch (err: any) {
-    console.error(`[NOTIFICATION ERROR] Prospect SMS to ${prospectPhone} failed:`, err?.message || err);
+  if (prospectPhone) {
+    try {
+      await sendSMS(
+        prospectPhone,
+        `Hi ${prospectName}! Your tour at ${property.name} is booked for ${tourDateStr}. Address: ${property.address || 'TBD'}. ${agentName ? `Your guide: ${agentName}. ` : ''}Reply CANCEL to cancel.`
+      );
+      notificationResults.prospectSms = true;
+      console.log(`[NOTIFICATION] Prospect SMS sent to ${prospectPhone}`);
+    } catch (err: any) {
+      console.error(`[NOTIFICATION ERROR] Prospect SMS to ${prospectPhone} failed:`, err?.message || err);
+    }
   }
 
   if (agent?.email) {
     try {
       const agentEmailSent = await sendAgentTourNotification({
-        agentName: agent.name, agentEmail: agent.email, prospectName, prospectPhone, prospectEmail,
+        agentName: agent.name, agentEmail: agent.email, prospectName, prospectPhone: prospectPhone || "", prospectEmail,
         propertyName: property.name, propertyAddress: property.address, tourStart, tourEnd,
         preferredBedrooms: preferredBedrooms || null, preferredBudget: preferredBudget || null,
         tenantName: tenant?.name, tenantFromEmail: tenantSettings.fromEmail || undefined, tenantTimezone: tz,
@@ -301,7 +343,7 @@ router.post("/properties/:id/book-tour", asyncHandler(async (req: Request, res: 
       try {
         await sendSMS(
           agent.phone,
-          `New tour booked: ${prospectName} at ${property.name} on ${tourDateStr}. Looking for: ${preferredBedrooms ? preferredBedrooms + 'BR' : 'any'}${preferredBudget ? ', $' + preferredBudget + '/mo budget' : ''}. Contact: ${prospectPhone}`
+          `New tour booked: ${prospectName} at ${property.name} on ${tourDateStr}. Looking for: ${preferredBedrooms ? preferredBedrooms + 'BR' : 'any'}${preferredBudget ? ', $' + preferredBudget + '/mo budget' : ''}.${prospectPhone ? ' Phone: ' + prospectPhone + '.' : ''} Email: ${prospectEmail}`
         );
         notificationResults.agentSms = true;
       } catch (err: any) {
