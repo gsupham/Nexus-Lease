@@ -1,5 +1,8 @@
 import { Resend } from 'resend';
 
+// Resend integration via Replit connector (connection:conn_resend)
+// WARNING: Never cache the client — access tokens expire.
+
 let connectionSettings: any;
 
 async function getCredentials() {
@@ -24,32 +27,20 @@ async function getCredentials() {
     }
   ).then(res => res.json()).then(data => data.items?.[0]);
 
-  if (!connectionSettings || (!connectionSettings.settings?.api_key)) {
-    console.error('[EmailService] Resend connector response:', JSON.stringify(connectionSettings));
-    throw new Error('Resend not connected');
+  if (!connectionSettings || !connectionSettings.settings?.api_key) {
+    throw new Error('Resend not connected — check the Resend integration in your Replit project');
   }
-  const apiKey = connectionSettings.settings.api_key;
-  console.log(`[EmailService] Resend API key prefix: ${apiKey.substring(0, 8)}... (length: ${apiKey.length})`);
-  return { apiKey, fromEmail: connectionSettings.settings.from_email };
-}
-
-const UNVERIFIABLE_DOMAINS = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'aol.com', 'icloud.com', 'live.com', 'msn.com'];
-
-function sanitizeFromEmail(email: string | undefined): string | undefined {
-  if (!email) return undefined;
-  const domain = email.split('@')[1]?.toLowerCase();
-  if (domain && UNVERIFIABLE_DOMAINS.includes(domain)) {
-    console.log(`[EmailService] From address ${email} uses unverifiable domain ${domain}, falling back to onboarding@resend.dev`);
-    return 'onboarding@resend.dev';
-  }
-  return email;
+  return {
+    apiKey: connectionSettings.settings.api_key,
+    fromEmail: connectionSettings.settings.from_email
+  };
 }
 
 async function getResendClient() {
   const { apiKey, fromEmail } = await getCredentials();
   return {
     client: new Resend(apiKey),
-    fromEmail: sanitizeFromEmail(fromEmail),
+    fromEmail: fromEmail || 'onboarding@resend.dev',
   };
 }
 
@@ -107,7 +98,7 @@ export async function sendBookingConfirmation(data: BookingConfirmationData): Pr
       </div>
     `;
 
-    const senderEmail = data.tenantFromEmail || fromEmail || 'onboarding@resend.dev';
+    const senderEmail = data.tenantFromEmail || fromEmail;
     const sendOptions: Record<string, unknown> = {
       from: senderEmail,
       to: data.prospectEmail,
@@ -118,12 +109,10 @@ export async function sendBookingConfirmation(data: BookingConfirmationData): Pr
       sendOptions.reply_to = data.tenantReplyToEmail;
     }
 
-    console.log(`[EmailService] Sending booking confirmation FROM=${senderEmail} TO=${data.prospectEmail}`);
     const result = await client.emails.send(sendOptions as any);
-    console.log(`[EmailService] Resend response:`, JSON.stringify(result));
 
     if (result.error) {
-      console.error(`[EmailService] Resend rejected email:`, result.error);
+      console.error(`[EmailService] Resend rejected booking confirmation to ${data.prospectEmail}:`, result.error);
       return false;
     }
 
@@ -183,18 +172,16 @@ export async function sendAgentTourNotification(data: AgentNotificationData): Pr
       </div>
     `;
 
-    const senderEmail = data.tenantFromEmail || fromEmail || 'onboarding@resend.dev';
-    console.log(`[EmailService] Sending agent notification FROM=${senderEmail} TO=${data.agentEmail}`);
+    const senderEmail = data.tenantFromEmail || fromEmail;
     const result = await client.emails.send({
       from: senderEmail,
       to: data.agentEmail,
       subject,
       html,
     } as any);
-    console.log(`[EmailService] Resend response:`, JSON.stringify(result));
 
     if (result.error) {
-      console.error(`[EmailService] Resend rejected email:`, result.error);
+      console.error(`[EmailService] Resend rejected agent notification to ${data.agentEmail}:`, result.error);
       return false;
     }
 
@@ -238,7 +225,7 @@ export async function sendCancellationNotice(data: CancellationNoticeData): Prom
       </div>
     `;
 
-    const senderEmail = data.tenantFromEmail || fromEmail || 'onboarding@resend.dev';
+    const senderEmail = data.tenantFromEmail || fromEmail;
     const sendOptions: Record<string, unknown> = {
       from: senderEmail,
       to: data.prospectEmail,
@@ -249,7 +236,12 @@ export async function sendCancellationNotice(data: CancellationNoticeData): Prom
       sendOptions.reply_to = data.tenantReplyToEmail;
     }
 
-    await client.emails.send(sendOptions as any);
+    const result = await client.emails.send(sendOptions as any);
+
+    if (result.error) {
+      console.error(`[EmailService] Resend rejected cancellation notice to ${data.prospectEmail}:`, result.error);
+      return false;
+    }
 
     console.log(`[EmailService] Cancellation notice sent to ${data.prospectEmail}`);
     return true;
