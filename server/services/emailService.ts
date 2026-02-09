@@ -30,11 +30,23 @@ async function getCredentials() {
   return { apiKey: connectionSettings.settings.api_key, fromEmail: connectionSettings.settings.from_email };
 }
 
+const UNVERIFIABLE_DOMAINS = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'aol.com', 'icloud.com', 'live.com', 'msn.com'];
+
+function sanitizeFromEmail(email: string | undefined): string | undefined {
+  if (!email) return undefined;
+  const domain = email.split('@')[1]?.toLowerCase();
+  if (domain && UNVERIFIABLE_DOMAINS.includes(domain)) {
+    console.log(`[EmailService] From address ${email} uses unverifiable domain ${domain}, falling back to onboarding@resend.dev`);
+    return 'onboarding@resend.dev';
+  }
+  return email;
+}
+
 async function getResendClient() {
   const { apiKey, fromEmail } = await getCredentials();
   return {
     client: new Resend(apiKey),
-    fromEmail,
+    fromEmail: sanitizeFromEmail(fromEmail),
   };
 }
 
@@ -92,7 +104,7 @@ export async function sendBookingConfirmation(data: BookingConfirmationData): Pr
       </div>
     `;
 
-    const senderEmail = data.tenantFromEmail || fromEmail || 'noreply@resend.dev';
+    const senderEmail = data.tenantFromEmail || fromEmail || 'onboarding@resend.dev';
     const sendOptions: Record<string, unknown> = {
       from: senderEmail,
       to: data.prospectEmail,
@@ -168,7 +180,7 @@ export async function sendAgentTourNotification(data: AgentNotificationData): Pr
       </div>
     `;
 
-    const senderEmail = data.tenantFromEmail || fromEmail || 'noreply@resend.dev';
+    const senderEmail = data.tenantFromEmail || fromEmail || 'onboarding@resend.dev';
     console.log(`[EmailService] Sending agent notification FROM=${senderEmail} TO=${data.agentEmail}`);
     const result = await client.emails.send({
       from: senderEmail,
@@ -223,7 +235,7 @@ export async function sendCancellationNotice(data: CancellationNoticeData): Prom
       </div>
     `;
 
-    const senderEmail = data.tenantFromEmail || fromEmail || 'noreply@resend.dev';
+    const senderEmail = data.tenantFromEmail || fromEmail || 'onboarding@resend.dev';
     const sendOptions: Record<string, unknown> = {
       from: senderEmail,
       to: data.prospectEmail,
