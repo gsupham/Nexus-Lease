@@ -24,10 +24,13 @@ async function getCredentials() {
     }
   ).then(res => res.json()).then(data => data.items?.[0]);
 
-  if (!connectionSettings || (!connectionSettings.settings.api_key)) {
+  if (!connectionSettings || (!connectionSettings.settings?.api_key)) {
+    console.error('[EmailService] Resend connector response:', JSON.stringify(connectionSettings));
     throw new Error('Resend not connected');
   }
-  return { apiKey: connectionSettings.settings.api_key, fromEmail: connectionSettings.settings.from_email };
+  const apiKey = connectionSettings.settings.api_key;
+  console.log(`[EmailService] Resend API key prefix: ${apiKey.substring(0, 8)}... (length: ${apiKey.length})`);
+  return { apiKey, fromEmail: connectionSettings.settings.from_email };
 }
 
 const UNVERIFIABLE_DOMAINS = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'aol.com', 'icloud.com', 'live.com', 'msn.com'];
