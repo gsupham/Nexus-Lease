@@ -150,7 +150,7 @@ export default function PublicPropertyPage() {
                   ))}
                 </div>
               )}
-              {property.agents?.length === 0 && (
+              {(!property.agents || property.agents.length === 0) && (
                 <div className="mb-6 border-y py-4 text-sm text-muted-foreground">
                   Contact the leasing office for more information.
                 </div>
