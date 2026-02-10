@@ -133,6 +133,24 @@ export default function PublicPropertyPage() {
                 <span>{property.address}</span>
               </div>
 
+              {property.agents && property.agents.length > 0 && (
+                <div className="flex flex-wrap gap-4 mb-6 border-y py-4" data-testid="section-leasing-agents-relocated">
+                  {property.agents.map(agent => (
+                    <div key={agent.id} className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                        <User className="h-4 w-4 text-primary/60" />
+                      </div>
+                      <div className="text-sm">
+                        <p className="font-semibold leading-none">{agent.name}</p>
+                        <p className="text-xs text-muted-foreground capitalize mt-1">
+                          {agent.role === "AGENT" ? "Leasing Agent" : agent.role === "MANAGER" ? "Property Manager" : agent.role}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {property.headline && (
                 <p className="text-xl text-muted-foreground mb-4">{property.headline}</p>
               )}
@@ -215,29 +233,6 @@ export default function PublicPropertyPage() {
             </div>
 
             <div className="space-y-6">
-              {property.agents && property.agents.length > 0 && (
-                <Card data-testid="card-leasing-team">
-                  <CardContent className="p-6">
-                    <h3 className="font-semibold mb-4">Leasing Team</h3>
-                    <div className="space-y-3">
-                      {property.agents.map(agent => (
-                        <div key={agent.id} className="flex items-center gap-3" data-testid={`agent-${agent.id}`}>
-                          <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                            <User className="h-5 w-5 text-primary/60" />
-                          </div>
-                          <div>
-                            <p className="font-medium text-sm">{agent.name}</p>
-                            <p className="text-xs text-muted-foreground capitalize">
-                              {agent.role === "AGENT" ? "Leasing Agent" : agent.role === "MANAGER" ? "Property Manager" : agent.role}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-
               <Card data-testid="card-book-tour">
                 <CardContent className="p-6 text-center">
                   <h3 className="font-semibold mb-2">Interested in this property?</h3>
