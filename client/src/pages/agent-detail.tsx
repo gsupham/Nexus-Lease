@@ -1,9 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
-import { useParams, Link } from "wouter";
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useParams, Link, useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, User, Mail, Phone, Building, Calendar, Clock, Home, ChevronRight } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
+import { ArrowLeft, User, Mail, Phone, Building, Calendar, Clock, Home, ChevronRight, Pencil, Save, X, Trash2, Plus } from "lucide-react";
 import { format } from "date-fns";
 
 interface Agent {
@@ -11,6 +17,7 @@ interface Agent {
   name: string;
   email: string;
   phone: string | null;
+  role: string;
   propertyIdLink: string | null;
   calendarUri: string | null;
   workSchedule: string | null;
@@ -23,14 +30,6 @@ interface Property {
   address: string;
 }
 
-interface Unit {
-  id: string;
-  unitNumber: string;
-  propertyId: string;
-  status: string;
-  assignedAgentId: string | null;
-}
-
 interface Appointment {
   id: string;
   unitId: string;
@@ -40,14 +39,8 @@ interface Appointment {
   startTimeUtc: string;
   endTimeUtc: string;
   status: string;
-  prospectId: string | null;
   prospectName: string | null;
   prospectPhone: string | null;
-  prospectEmail: string | null;
-  agentId: string | null;
-  agentName: string | null;
-  conversationState: string | null;
-  softLockExpiresAt: string | null;
 }
 
 interface WorkDay {
@@ -56,32 +49,48 @@ interface WorkDay {
   enabled: boolean;
 }
 
-interface WorkSchedule {
-  monday: WorkDay;
-  tuesday: WorkDay;
-  wednesday: WorkDay;
-  thursday: WorkDay;
-  friday: WorkDay;
-  saturday: WorkDay;
-  sunday: WorkDay;
+type WorkSchedule = Record<string, WorkDay>;
+
+interface Assignment {
+  id: string;
+  agentId: string;
+  propertyId: string;
+  propertyName: string;
+  propertyAddress: string;
 }
 
-const DAY_LABELS: Record<keyof WorkSchedule, string> = {
-  monday: "Monday",
-  tuesday: "Tuesday",
-  wednesday: "Wednesday",
-  thursday: "Thursday",
-  friday: "Friday",
-  saturday: "Saturday",
-  sunday: "Sunday",
+const DAY_ORDER = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const DAY_LABELS: Record<string, string> = {
+  monday: "Mon", tuesday: "Tue", wednesday: "Wed", thursday: "Thu",
+  friday: "Fri", saturday: "Sat", sunday: "Sun",
 };
 
-const DAY_ORDER: (keyof WorkSchedule)[] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const DEFAULT_SCHEDULE: WorkSchedule = Object.fromEntries(
+  DAY_ORDER.map(d => [d, { start: "09:00", end: "17:00", enabled: d !== "sunday" }])
+);
+
+const formatTime12 = (t: string) => {
+  const [h, m] = t.split(":");
+  const hr = parseInt(h);
+  return `${hr % 12 || 12}:${m} ${hr >= 12 ? "PM" : "AM"}`;
+};
 
 export default function AgentDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const [, navigate] = useLocation();
+  const queryClient = useQueryClient();
 
-  const { data: agent, isLoading: agentLoading } = useQuery<Agent>({
+  const [editMode, setEditMode] = useState(false);
+  const [profileForm, setProfileForm] = useState({ name: "", email: "", phone: "", role: "AGENT" });
+
+  const [scheduleEdit, setScheduleEdit] = useState(false);
+  const [scheduleForm, setScheduleForm] = useState<WorkSchedule>(DEFAULT_SCHEDULE);
+
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [addPropertyOpen, setAddPropertyOpen] = useState(false);
+  const [selectedPropertyId, setSelectedPropertyId] = useState("");
+
+  const { data: agent, isLoading } = useQuery<Agent>({
     queryKey: ["agent", id],
     queryFn: async () => {
       const res = await fetch(`/api/agents/${id}`);
@@ -100,13 +109,14 @@ export default function AgentDetailPage() {
     },
   });
 
-  const { data: units } = useQuery<Unit[]>({
-    queryKey: ["units"],
+  const { data: assignments } = useQuery<Assignment[]>({
+    queryKey: ["agent-properties", id],
     queryFn: async () => {
-      const res = await fetch("/api/units");
-      if (!res.ok) throw new Error("Failed to fetch units");
+      const res = await fetch(`/api/agents/${id}/properties`);
+      if (!res.ok) throw new Error("Failed to fetch assignments");
       return res.json();
     },
+    enabled: !!id,
   });
 
   const { data: appointments } = useQuery<Appointment[]>({
@@ -120,12 +130,108 @@ export default function AgentDetailPage() {
     refetchInterval: 10000,
   });
 
+  const updateProfile = useMutation({
+    mutationFn: async (data: typeof profileForm) => {
+      const res = await fetch(`/api/agents/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: data.name,
+          email: data.email,
+          phone: data.phone || null,
+          role: data.role,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to update agent");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["agent", id] });
+      queryClient.invalidateQueries({ queryKey: ["agents"] });
+      setEditMode(false);
+    },
+  });
+
+  const updateSchedule = useMutation({
+    mutationFn: async (schedule: WorkSchedule) => {
+      const res = await fetch(`/api/agents/${id}/schedule`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workSchedule: schedule }),
+      });
+      if (!res.ok) throw new Error("Failed to update schedule");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["agent", id] });
+      setScheduleEdit(false);
+    },
+  });
+
+  const deleteAgent = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/agents/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed to delete agent");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["agents"] });
+      navigate("/agents");
+    },
+  });
+
+  const assignProperty = useMutation({
+    mutationFn: async (propertyId: string) => {
+      const res = await fetch(`/api/agents/${id}/properties`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ propertyId }),
+      });
+      if (!res.ok) throw new Error("Failed to assign property");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["agent-properties", id] });
+      setAddPropertyOpen(false);
+      setSelectedPropertyId("");
+    },
+  });
+
+  const unassignProperty = useMutation({
+    mutationFn: async (propertyId: string) => {
+      const res = await fetch(`/api/agents/${id}/properties/${propertyId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed to unassign property");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["agent-properties", id] });
+    },
+  });
+
+  const startEdit = () => {
+    if (!agent) return;
+    setProfileForm({ name: agent.name, email: agent.email, phone: agent.phone || "", role: agent.role || "AGENT" });
+    setEditMode(true);
+  };
+
+  const startScheduleEdit = () => {
+    let schedule = DEFAULT_SCHEDULE;
+    try {
+      if (agent?.workSchedule) schedule = JSON.parse(agent.workSchedule);
+    } catch {}
+    setScheduleForm(schedule);
+    setScheduleEdit(true);
+  };
+
   const upcomingAppointments = appointments
     ?.filter(a => new Date(a.startTimeUtc) >= new Date())
     .sort((a, b) => new Date(a.startTimeUtc).getTime() - new Date(b.startTimeUtc).getTime())
     .slice(0, 10) || [];
 
-  if (agentLoading) {
+  const assignedPropertyIds = new Set(assignments?.map(a => a.propertyId) || []);
+  const unassignedProperties = properties?.filter(p => !assignedPropertyIds.has(p.id)) || [];
+
+  if (isLoading) {
     return (
       <div className="p-8 flex items-center justify-center">
         <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full"></div>
@@ -141,35 +247,33 @@ export default function AgentDetailPage() {
     );
   }
 
-  const property = properties?.find(p => p.id === agent.propertyIdLink);
-  const assignedUnits = units?.filter(u => u.assignedAgentId === agent.id) || [];
-  
   let workSchedule: WorkSchedule | null = null;
   try {
-    if (agent.workSchedule) {
-      workSchedule = JSON.parse(agent.workSchedule);
-    }
-  } catch (e) {
-    console.error("Failed to parse work schedule");
-  }
+    if (agent.workSchedule) workSchedule = JSON.parse(agent.workSchedule);
+  } catch {}
 
-  const formatTime = (time: string) => {
-    const [hours, minutes] = time.split(":");
-    const hour = parseInt(hours);
-    const ampm = hour >= 12 ? "PM" : "AM";
-    const hour12 = hour % 12 || 12;
-    return `${hour12}:${minutes} ${ampm}`;
+  const roleBadge = (role: string) => {
+    const m: Record<string, string> = {
+      ADMIN: "bg-red-500/10 text-red-400 border-red-500/30",
+      MANAGER: "bg-blue-500/10 text-blue-400 border-blue-500/30",
+      AGENT: "bg-green-500/10 text-green-400 border-green-500/30",
+    };
+    return m[role] || m.AGENT;
   };
 
   return (
     <div className="p-8">
-      <div className="mb-6">
+      <div className="mb-6 flex items-center justify-between">
         <Link href="/agents">
           <Button variant="ghost" size="sm" className="gap-2" data-testid="button-back">
             <ArrowLeft className="h-4 w-4" />
             Back to Agents
           </Button>
         </Link>
+        <Button variant="destructive" size="sm" className="gap-2" onClick={() => setDeleteOpen(true)} data-testid="button-delete-agent">
+          <Trash2 className="h-4 w-4" />
+          Delete Agent
+        </Button>
       </div>
 
       <div className="mb-8">
@@ -179,7 +283,9 @@ export default function AgentDetailPage() {
           </div>
           <div>
             <h1 className="text-3xl font-bold" data-testid="text-agent-name">{agent.name}</h1>
-            <p className="text-muted-foreground">Leasing Agent</p>
+            <Badge variant="outline" className={roleBadge(agent.role || "AGENT")}>
+              {agent.role || "Agent"}
+            </Badge>
           </div>
         </div>
       </div>
@@ -187,70 +293,114 @@ export default function AgentDetailPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-1 space-y-6">
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle className="text-lg">Contact Information</CardTitle>
+              {!editMode && (
+                <Button variant="ghost" size="sm" onClick={startEdit} data-testid="button-edit-profile">
+                  <Pencil className="h-4 w-4" />
+                </Button>
+              )}
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center gap-3">
-                <Mail className="h-4 w-4 text-muted-foreground shrink-0" />
-                <span className="text-sm" data-testid="text-agent-email">{agent.email}</span>
-              </div>
-              {agent.phone && (
-                <div className="flex items-center gap-3">
-                  <Phone className="h-4 w-4 text-muted-foreground shrink-0" />
-                  <span className="text-sm" data-testid="text-agent-phone">{agent.phone}</span>
-                </div>
-              )}
-              {property && (
-                <div className="flex items-center gap-3">
-                  <Building className="h-4 w-4 text-muted-foreground shrink-0" />
-                  <Link href={`/properties/${property.id}`}>
-                    <span className="text-sm text-primary hover:underline cursor-pointer" data-testid="text-agent-property">
-                      {property.name}
-                    </span>
-                  </Link>
-                </div>
-              )}
-              {agent.calendarUri && (
-                <div className="flex items-center gap-3">
-                  <Calendar className="h-4 w-4 text-muted-foreground shrink-0" />
-                  <Badge variant="outline" className="bg-green-500/10 text-green-400 border-green-500/30">
-                    Calendar Synced
-                  </Badge>
+            <CardContent>
+              {editMode ? (
+                <form
+                  className="space-y-3"
+                  onSubmit={e => {
+                    e.preventDefault();
+                    updateProfile.mutate(profileForm);
+                  }}
+                >
+                  <div>
+                    <Label>Name</Label>
+                    <Input value={profileForm.name} onChange={e => setProfileForm(f => ({ ...f, name: e.target.value }))} data-testid="input-edit-name" />
+                  </div>
+                  <div>
+                    <Label>Email</Label>
+                    <Input type="email" value={profileForm.email} onChange={e => setProfileForm(f => ({ ...f, email: e.target.value }))} data-testid="input-edit-email" />
+                  </div>
+                  <div>
+                    <Label>Phone</Label>
+                    <Input value={profileForm.phone} onChange={e => setProfileForm(f => ({ ...f, phone: e.target.value }))} data-testid="input-edit-phone" />
+                  </div>
+                  <div>
+                    <Label>Role</Label>
+                    <Select value={profileForm.role} onValueChange={v => setProfileForm(f => ({ ...f, role: v }))}>
+                      <SelectTrigger data-testid="select-edit-role">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="AGENT">Agent</SelectItem>
+                        <SelectItem value="MANAGER">Manager</SelectItem>
+                        <SelectItem value="ADMIN">Admin</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex gap-2 pt-2">
+                    <Button type="submit" size="sm" className="gap-1" disabled={updateProfile.isPending} data-testid="button-save-profile">
+                      <Save className="h-3 w-3" />
+                      {updateProfile.isPending ? "Saving..." : "Save"}
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" className="gap-1" onClick={() => setEditMode(false)}>
+                      <X className="h-3 w-3" />
+                      Cancel
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-3">
+                    <Mail className="h-4 w-4 text-muted-foreground shrink-0" />
+                    <span className="text-sm" data-testid="text-agent-email">{agent.email}</span>
+                  </div>
+                  {agent.phone && (
+                    <div className="flex items-center gap-3">
+                      <Phone className="h-4 w-4 text-muted-foreground shrink-0" />
+                      <span className="text-sm" data-testid="text-agent-phone">{agent.phone}</span>
+                    </div>
+                  )}
+                  {agent.calendarUri && (
+                    <div className="flex items-center gap-3">
+                      <Calendar className="h-4 w-4 text-muted-foreground shrink-0" />
+                      <Badge variant="outline" className="bg-green-500/10 text-green-400 border-green-500/30">
+                        Calendar Synced
+                      </Badge>
+                    </div>
+                  )}
                 </div>
               )}
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Assigned Units ({assignedUnits.length})</CardTitle>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle className="text-lg">Assigned Properties ({assignments?.length || 0})</CardTitle>
+              <Button variant="ghost" size="sm" onClick={() => setAddPropertyOpen(true)} data-testid="button-add-property" disabled={unassignedProperties.length === 0}>
+                <Plus className="h-4 w-4" />
+              </Button>
             </CardHeader>
             <CardContent>
-              {assignedUnits.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No units assigned</p>
+              {(!assignments || assignments.length === 0) ? (
+                <p className="text-sm text-muted-foreground">No properties assigned</p>
               ) : (
                 <div className="space-y-2">
-                  {assignedUnits.map(unit => (
-                    <Link key={unit.id} href={`/units/${unit.id}`}>
-                      <div 
-                        className="flex items-center justify-between p-2 rounded hover:bg-muted/50 transition-colors cursor-pointer"
-                        data-testid={`link-unit-${unit.id}`}
+                  {assignments.map(a => (
+                    <div key={a.propertyId} className="flex items-center justify-between p-2 rounded hover:bg-muted/50 transition-colors" data-testid={`assignment-${a.propertyId}`}>
+                      <Link href={`/properties/${a.propertyId}`}>
+                        <div className="cursor-pointer">
+                          <p className="text-sm font-medium text-primary hover:underline">{a.propertyName}</p>
+                          <p className="text-xs text-muted-foreground">{a.propertyAddress}</p>
+                        </div>
+                      </Link>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => unassignProperty.mutate(a.propertyId)}
+                        disabled={unassignProperty.isPending}
+                        data-testid={`button-remove-property-${a.propertyId}`}
                       >
-                        <span className="text-sm font-medium">Unit {unit.unitNumber}</span>
-                        <Badge 
-                          variant="outline" 
-                          className={unit.status === "Vacant" 
-                            ? "bg-green-500/10 text-green-400 border-green-500/30" 
-                            : unit.status === "Notice"
-                            ? "bg-yellow-500/10 text-yellow-400 border-yellow-500/30"
-                            : "bg-gray-500/10 text-gray-400 border-gray-500/30"
-                          }
-                        >
-                          {unit.status}
-                        </Badge>
-                      </div>
-                    </Link>
+                        <X className="h-3 w-3 text-muted-foreground hover:text-destructive" />
+                      </Button>
+                    </div>
                   ))}
                 </div>
               )}
@@ -258,44 +408,93 @@ export default function AgentDetailPage() {
           </Card>
         </div>
 
-        <div className="lg:col-span-2">
+        <div className="lg:col-span-2 space-y-6">
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle className="text-lg flex items-center gap-2">
                 <Clock className="h-5 w-5" />
                 Work Schedule
               </CardTitle>
+              {!scheduleEdit && (
+                <Button variant="ghost" size="sm" onClick={startScheduleEdit} data-testid="button-edit-schedule">
+                  <Pencil className="h-4 w-4" />
+                </Button>
+              )}
             </CardHeader>
             <CardContent>
-              {!workSchedule ? (
-                <p className="text-sm text-muted-foreground">No work schedule configured</p>
+              {scheduleEdit ? (
+                <div className="space-y-3">
+                  {DAY_ORDER.map(day => {
+                    const d = scheduleForm[day] || { start: "09:00", end: "17:00", enabled: false };
+                    return (
+                      <div key={day} className={`flex items-center gap-4 p-3 rounded-lg border ${d.enabled ? "border-primary/30 bg-primary/5" : "border-border bg-muted/20"}`}>
+                        <Switch
+                          checked={d.enabled}
+                          onCheckedChange={checked => setScheduleForm(s => ({ ...s, [day]: { ...s[day], enabled: checked } }))}
+                          data-testid={`switch-${day}`}
+                        />
+                        <span className="font-medium w-12">{DAY_LABELS[day]}</span>
+                        {d.enabled ? (
+                          <div className="flex items-center gap-2 flex-1">
+                            <Input
+                              type="time"
+                              className="w-32"
+                              value={d.start}
+                              onChange={e => setScheduleForm(s => ({ ...s, [day]: { ...s[day], start: e.target.value } }))}
+                              data-testid={`input-start-${day}`}
+                            />
+                            <span className="text-muted-foreground">to</span>
+                            <Input
+                              type="time"
+                              className="w-32"
+                              value={d.end}
+                              onChange={e => setScheduleForm(s => ({ ...s, [day]: { ...s[day], end: e.target.value } }))}
+                              data-testid={`input-end-${day}`}
+                            />
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground text-sm">Day off</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                  <div className="flex gap-2 pt-2">
+                    <Button size="sm" className="gap-1" onClick={() => updateSchedule.mutate(scheduleForm)} disabled={updateSchedule.isPending} data-testid="button-save-schedule">
+                      <Save className="h-3 w-3" />
+                      {updateSchedule.isPending ? "Saving..." : "Save Schedule"}
+                    </Button>
+                    <Button variant="outline" size="sm" className="gap-1" onClick={() => setScheduleEdit(false)}>
+                      <X className="h-3 w-3" />
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : !workSchedule ? (
+                <div className="text-center py-6">
+                  <Clock className="h-10 w-10 mx-auto mb-2 text-muted-foreground opacity-50" />
+                  <p className="text-sm text-muted-foreground mb-3">No work schedule configured</p>
+                  <Button variant="outline" size="sm" onClick={startScheduleEdit} data-testid="button-setup-schedule">Set Up Schedule</Button>
+                </div>
               ) : (
                 <div className="space-y-3">
                   {DAY_ORDER.map(day => {
-                    const schedule = workSchedule[day];
+                    const d = workSchedule[day];
+                    if (!d) return null;
                     return (
-                      <div 
-                        key={day} 
-                        className={`flex items-center justify-between p-3 rounded-lg border ${
-                          schedule.enabled 
-                            ? "border-primary/30 bg-primary/5" 
-                            : "border-border bg-muted/20"
-                        }`}
+                      <div
+                        key={day}
+                        className={`flex items-center justify-between p-3 rounded-lg border ${d.enabled ? "border-primary/30 bg-primary/5" : "border-border bg-muted/20"}`}
                         data-testid={`schedule-${day}`}
                       >
-                        <span className={`font-medium ${schedule.enabled ? "text-foreground" : "text-muted-foreground"}`}>
+                        <span className={`font-medium ${d.enabled ? "text-foreground" : "text-muted-foreground"}`}>
                           {DAY_LABELS[day]}
                         </span>
-                        {schedule.enabled ? (
-                          <div className="flex items-center gap-2">
-                            <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30" data-testid={`time-${day}`}>
-                              {formatTime(schedule.start)} - {formatTime(schedule.end)}
-                            </Badge>
-                          </div>
-                        ) : (
-                          <Badge variant="outline" className="bg-muted text-muted-foreground">
-                            Off
+                        {d.enabled ? (
+                          <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30" data-testid={`time-${day}`}>
+                            {formatTime12(d.start)} - {formatTime12(d.end)}
                           </Badge>
+                        ) : (
+                          <Badge variant="outline" className="bg-muted text-muted-foreground">Off</Badge>
                         )}
                       </div>
                     );
@@ -305,7 +504,7 @@ export default function AgentDetailPage() {
             </CardContent>
           </Card>
 
-          <Card className="mt-6">
+          <Card>
             <CardHeader>
               <CardTitle className="text-lg flex items-center gap-2">
                 <Calendar className="h-5 w-5" />
@@ -321,45 +520,33 @@ export default function AgentDetailPage() {
               ) : (
                 <div className="space-y-3">
                   {upcomingAppointments.map(appt => (
-                    <Link key={appt.id} href={`/units/${appt.unitId}`}>
-                      <div 
-                        className="flex items-center justify-between p-3 rounded-lg border hover:border-primary/40 transition-all cursor-pointer"
-                        data-testid={`appointment-${appt.id}`}
-                      >
-                        <div className="flex items-center gap-4">
-                          <div className="text-center min-w-[50px]">
-                            <p className="text-xs text-muted-foreground">{format(new Date(appt.startTimeUtc), "EEE")}</p>
-                            <p className="text-lg font-bold">{format(new Date(appt.startTimeUtc), "d")}</p>
-                            <p className="text-xs text-muted-foreground">{format(new Date(appt.startTimeUtc), "MMM")}</p>
-                          </div>
-                          <div className="border-l pl-4">
-                            <div className="flex items-center gap-2">
-                              <Home className="h-3 w-3 text-muted-foreground" />
-                              <span className="font-medium">Unit {appt.unitNumber}</span>
-                              <span className="text-sm text-muted-foreground">at {appt.propertyName}</span>
-                            </div>
-                            <p className="text-sm text-muted-foreground">
-                              {format(new Date(appt.startTimeUtc), "h:mm a")} - {format(new Date(appt.endTimeUtc), "h:mm a")}
-                            </p>
-                            {appt.prospectName && (
-                              <div className="flex items-center gap-2 mt-1">
-                                <User className="h-3 w-3 text-muted-foreground" />
-                                <span className="text-sm">{appt.prospectName}</span>
-                                {appt.prospectPhone && (
-                                  <span className="text-xs text-muted-foreground">({appt.prospectPhone})</span>
-                                )}
-                              </div>
-                            )}
-                          </div>
+                    <div key={appt.id} className="flex items-center justify-between p-3 rounded-lg border hover:border-primary/40 transition-all" data-testid={`appointment-${appt.id}`}>
+                      <div className="flex items-center gap-4">
+                        <div className="text-center min-w-[50px]">
+                          <p className="text-xs text-muted-foreground">{format(new Date(appt.startTimeUtc), "EEE")}</p>
+                          <p className="text-lg font-bold">{format(new Date(appt.startTimeUtc), "d")}</p>
+                          <p className="text-xs text-muted-foreground">{format(new Date(appt.startTimeUtc), "MMM")}</p>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Badge variant={appt.status === "BOOKED" ? "default" : "secondary"}>
-                            {appt.status === "BOOKED" ? "Confirmed" : "Negotiating"}
-                          </Badge>
-                          <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                        <div className="border-l pl-4">
+                          <div className="flex items-center gap-2">
+                            <Home className="h-3 w-3 text-muted-foreground" />
+                            <span className="font-medium">{appt.propertyName}</span>
+                          </div>
+                          <p className="text-sm text-muted-foreground">
+                            {format(new Date(appt.startTimeUtc), "h:mm a")} - {format(new Date(appt.endTimeUtc), "h:mm a")}
+                          </p>
+                          {appt.prospectName && (
+                            <div className="flex items-center gap-2 mt-1">
+                              <User className="h-3 w-3 text-muted-foreground" />
+                              <span className="text-sm">{appt.prospectName}</span>
+                            </div>
+                          )}
                         </div>
                       </div>
-                    </Link>
+                      <Badge variant={appt.status === "BOOKED" ? "default" : "secondary"}>
+                        {appt.status === "BOOKED" ? "Confirmed" : "Negotiating"}
+                      </Badge>
+                    </div>
                   ))}
                 </div>
               )}
@@ -367,6 +554,65 @@ export default function AgentDetailPage() {
           </Card>
         </div>
       </div>
+
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete Agent</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Are you sure you want to delete <strong>{agent.name}</strong>? This action cannot be undone.
+            Any active bookings with this agent will not be automatically reassigned.
+          </p>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline">Cancel</Button>
+            </DialogClose>
+            <Button variant="destructive" onClick={() => deleteAgent.mutate()} disabled={deleteAgent.isPending} data-testid="button-confirm-delete">
+              {deleteAgent.isPending ? "Deleting..." : "Delete Agent"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={addPropertyOpen} onOpenChange={setAddPropertyOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Assign to Property</DialogTitle>
+          </DialogHeader>
+          {unassignedProperties.length === 0 ? (
+            <p className="text-sm text-muted-foreground">This agent is already assigned to all properties.</p>
+          ) : (
+            <div className="space-y-4">
+              <div>
+                <Label>Select Property</Label>
+                <Select value={selectedPropertyId} onValueChange={setSelectedPropertyId}>
+                  <SelectTrigger data-testid="select-property-assign">
+                    <SelectValue placeholder="Choose a property..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {unassignedProperties.map(p => (
+                      <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <DialogFooter>
+                <DialogClose asChild>
+                  <Button variant="outline">Cancel</Button>
+                </DialogClose>
+                <Button
+                  onClick={() => selectedPropertyId && assignProperty.mutate(selectedPropertyId)}
+                  disabled={!selectedPropertyId || assignProperty.isPending}
+                  data-testid="button-confirm-assign"
+                >
+                  {assignProperty.isPending ? "Assigning..." : "Assign"}
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

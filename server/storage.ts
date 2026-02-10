@@ -2,6 +2,7 @@ import {
   type Property, type InsertProperty,
   type Unit, type InsertUnit,
   type Agent, type InsertAgent,
+  type AgentPropertyAssignment, type InsertAgentPropertyAssignment,
   type AvailabilityCache, type InsertAvailabilityCache,
   type SoftLock, type InsertSoftLock,
   type LeadConversation, type InsertLeadConversation,
@@ -13,7 +14,7 @@ import {
   type ContactSubmission, type InsertContactSubmission,
   type TenantSettings,
   DEFAULT_TENANT_SETTINGS,
-  properties, units, agents, availabilityCache, softLocks, leadConversations, messages, actionLogs, tenants, chatSessions, aiToolPermissions, contactSubmissions
+  properties, units, agents, agentPropertyAssignments, availabilityCache, softLocks, leadConversations, messages, actionLogs, tenants, chatSessions, aiToolPermissions, contactSubmissions
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
@@ -72,6 +73,12 @@ export interface IStorage {
   getAgent(tenantId: string, id: string): Promise<Agent | undefined>;
   getAgentByIdForAuth(id: string): Promise<Agent | undefined>;
   getAgents(tenantId: string, propertyId?: string): Promise<Agent[]>;
+  updateAgent(tenantId: string, id: string, data: Partial<Pick<Agent, "name" | "email" | "phone" | "role">>): Promise<Agent | undefined>;
+  updateAgentSchedule(tenantId: string, id: string, workSchedule: Record<string, { start: string; end: string; enabled: boolean }>): Promise<Agent | undefined>;
+  deleteAgent(tenantId: string, id: string): Promise<boolean>;
+  assignAgentToProperty(assignment: InsertAgentPropertyAssignment): Promise<AgentPropertyAssignment>;
+  unassignAgentFromProperty(tenantId: string, agentId: string, propertyId: string): Promise<boolean>;
+  getAgentPropertyAssignments(tenantId: string, agentId: string): Promise<Array<AgentPropertyAssignment & { propertyName: string; propertyAddress: string }>>;
   
   createAvailabilityEntry(entry: InsertAvailabilityCache): Promise<AvailabilityCache>;
   getAvailabilityEntryById(id: string): Promise<AvailabilityCache | undefined>;
@@ -281,11 +288,74 @@ export class DbStorage implements IStorage {
   }
 
   async getAgents(tenantId: string, propertyId?: string): Promise<Agent[]> {
-    const conditions = [eq(agents.tenantId, tenantId)];
     if (propertyId) {
-      conditions.push(eq(agents.propertyIdLink, propertyId));
+      const rows = await db
+        .select({ agent: agents })
+        .from(agents)
+        .innerJoin(agentPropertyAssignments, eq(agents.id, agentPropertyAssignments.agentId))
+        .where(and(
+          eq(agents.tenantId, tenantId),
+          eq(agentPropertyAssignments.propertyId, propertyId)
+        ));
+      return rows.map(r => r.agent);
     }
-    return await db.select().from(agents).where(and(...conditions));
+    return await db.select().from(agents).where(eq(agents.tenantId, tenantId));
+  }
+
+  async updateAgent(tenantId: string, id: string, data: Partial<Pick<Agent, "name" | "email" | "phone" | "role">>): Promise<Agent | undefined> {
+    const [result] = await db.update(agents).set(data).where(and(eq(agents.tenantId, tenantId), eq(agents.id, id))).returning();
+    return result;
+  }
+
+  async updateAgentSchedule(tenantId: string, id: string, workSchedule: Record<string, { start: string; end: string; enabled: boolean }>): Promise<Agent | undefined> {
+    const [result] = await db.update(agents).set({ workSchedule }).where(and(eq(agents.tenantId, tenantId), eq(agents.id, id))).returning();
+    return result;
+  }
+
+  async deleteAgent(tenantId: string, id: string): Promise<boolean> {
+    const result = await db.delete(agents).where(and(eq(agents.tenantId, tenantId), eq(agents.id, id))).returning();
+    return result.length > 0;
+  }
+
+  async assignAgentToProperty(assignment: InsertAgentPropertyAssignment): Promise<AgentPropertyAssignment> {
+    const [result] = await db.insert(agentPropertyAssignments).values(assignment).onConflictDoNothing().returning();
+    if (!result) {
+      const [existing] = await db.select().from(agentPropertyAssignments).where(and(
+        eq(agentPropertyAssignments.agentId, assignment.agentId),
+        eq(agentPropertyAssignments.propertyId, assignment.propertyId)
+      ));
+      return existing;
+    }
+    return result;
+  }
+
+  async unassignAgentFromProperty(tenantId: string, agentId: string, propertyId: string): Promise<boolean> {
+    const result = await db.delete(agentPropertyAssignments).where(and(
+      eq(agentPropertyAssignments.tenantId, tenantId),
+      eq(agentPropertyAssignments.agentId, agentId),
+      eq(agentPropertyAssignments.propertyId, propertyId)
+    )).returning();
+    return result.length > 0;
+  }
+
+  async getAgentPropertyAssignments(tenantId: string, agentId: string): Promise<Array<AgentPropertyAssignment & { propertyName: string; propertyAddress: string }>> {
+    const rows = await db
+      .select({
+        id: agentPropertyAssignments.id,
+        tenantId: agentPropertyAssignments.tenantId,
+        agentId: agentPropertyAssignments.agentId,
+        propertyId: agentPropertyAssignments.propertyId,
+        createdAt: agentPropertyAssignments.createdAt,
+        propertyName: properties.name,
+        propertyAddress: properties.address,
+      })
+      .from(agentPropertyAssignments)
+      .innerJoin(properties, eq(agentPropertyAssignments.propertyId, properties.id))
+      .where(and(
+        eq(agentPropertyAssignments.tenantId, tenantId),
+        eq(agentPropertyAssignments.agentId, agentId)
+      ));
+    return rows;
   }
 
   async createAvailabilityEntry(entry: InsertAvailabilityCache): Promise<AvailabilityCache> {

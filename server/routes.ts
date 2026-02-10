@@ -227,6 +227,112 @@ export async function registerRoutes(
     sendSuccess(res, agent);
   }));
 
+  const createAgentSchema = z.object({
+    name: z.string().min(1, "Name is required"),
+    email: z.string().email("Valid email is required"),
+    phone: z.string().nullable().optional(),
+    role: z.enum(["ADMIN", "MANAGER", "AGENT"]).optional().default("AGENT"),
+  });
+
+  app.post("/api/agents", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const validation = validateBody(createAgentSchema, req.body);
+    if (!validation.success) {
+      return sendValidationError(res, validation.errors);
+    }
+    const agent = await storage.createAgent({
+      tenantId,
+      name: validation.data.name,
+      email: validation.data.email,
+      phone: validation.data.phone || null,
+      role: validation.data.role,
+    });
+    sendSuccess(res, agent, 201);
+  }));
+
+  const updateAgentSchema = z.object({
+    name: z.string().min(1).optional(),
+    email: z.string().email().optional(),
+    phone: z.string().nullable().optional(),
+    role: z.enum(["ADMIN", "MANAGER", "AGENT"]).optional(),
+  });
+
+  app.patch("/api/agents/:id", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const validation = validateBody(updateAgentSchema, req.body);
+    if (!validation.success) {
+      return sendValidationError(res, validation.errors);
+    }
+    const agent = await storage.updateAgent(tenantId, req.params.id, validation.data);
+    if (!agent) {
+      return sendNotFound(res, "Agent");
+    }
+    sendSuccess(res, agent);
+  }));
+
+  app.delete("/api/agents/:id", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const deleted = await storage.deleteAgent(tenantId, req.params.id);
+    if (!deleted) {
+      return sendNotFound(res, "Agent");
+    }
+    sendSuccess(res, { success: true });
+  }));
+
+  const updateScheduleSchema = z.object({
+    workSchedule: z.record(z.object({
+      start: z.string(),
+      end: z.string(),
+      enabled: z.boolean(),
+    })),
+  });
+
+  app.patch("/api/agents/:id/schedule", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const validation = validateBody(updateScheduleSchema, req.body);
+    if (!validation.success) {
+      return sendValidationError(res, validation.errors);
+    }
+    const agent = await storage.updateAgentSchedule(tenantId, req.params.id, validation.data.workSchedule);
+    if (!agent) {
+      return sendNotFound(res, "Agent");
+    }
+    sendSuccess(res, agent);
+  }));
+
+  app.get("/api/agents/:id/properties", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const assignments = await storage.getAgentPropertyAssignments(tenantId, req.params.id);
+    sendSuccess(res, assignments);
+  }));
+
+  const assignPropertySchema = z.object({
+    propertyId: z.string().min(1, "Property ID is required"),
+  });
+
+  app.post("/api/agents/:id/properties", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const validation = validateBody(assignPropertySchema, req.body);
+    if (!validation.success) {
+      return sendValidationError(res, validation.errors);
+    }
+    const assignment = await storage.assignAgentToProperty({
+      tenantId,
+      agentId: req.params.id,
+      propertyId: validation.data.propertyId,
+    });
+    sendSuccess(res, assignment, 201);
+  }));
+
+  app.delete("/api/agents/:id/properties/:propertyId", requireTenant, asyncHandler(async (req, res) => {
+    const tenantId = getTenantId(req);
+    const removed = await storage.unassignAgentFromProperty(tenantId, req.params.id, req.params.propertyId);
+    if (!removed) {
+      return sendNotFound(res, "Assignment");
+    }
+    sendSuccess(res, { success: true });
+  }));
+
   app.get("/api/soft-locks", requireTenant, asyncHandler(async (req, res) => {
     const tenantId = getTenantId(req);
     const slotId = req.query.slotId as string | undefined;

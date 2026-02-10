@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, integer, pgEnum, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, integer, pgEnum, jsonb, uniqueIndex, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -167,6 +167,18 @@ export const agents = pgTable("agents", {
   createdAt: timestamptz("created_at").notNull().defaultNow(),
 });
 
+export const agentPropertyAssignments = pgTable("agent_property_assignments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  agentId: varchar("agent_id").notNull().references(() => agents.id, { onDelete: "cascade" }),
+  propertyId: varchar("property_id").notNull().references(() => properties.id, { onDelete: "cascade" }),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("apa_agent_property_unique").on(table.agentId, table.propertyId),
+  index("apa_tenant_property_idx").on(table.tenantId, table.propertyId),
+  index("apa_tenant_agent_idx").on(table.tenantId, table.agentId),
+]);
+
 // The core scheduling table. Each row represents a time slot at a property.
 // PROPERTY-CENTRIC: propertyId + agentId define who/where; unitId is nullable
 // because tours are property-level. unitId is only populated when a prospect
@@ -253,6 +265,11 @@ export const insertUnitSchema = createInsertSchema(units).omit({
 });
 
 export const insertAgentSchema = createInsertSchema(agents).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertAgentPropertyAssignmentSchema = createInsertSchema(agentPropertyAssignments).omit({
   id: true,
   createdAt: true,
 });
@@ -359,6 +376,9 @@ export type Unit = typeof units.$inferSelect;
 
 export type InsertAgent = z.infer<typeof insertAgentSchema>;
 export type Agent = typeof agents.$inferSelect;
+
+export type InsertAgentPropertyAssignment = z.infer<typeof insertAgentPropertyAssignmentSchema>;
+export type AgentPropertyAssignment = typeof agentPropertyAssignments.$inferSelect;
 
 export type InsertAvailabilityCache = z.infer<typeof insertAvailabilityCacheSchema>;
 export type AvailabilityCache = typeof availabilityCache.$inferSelect;

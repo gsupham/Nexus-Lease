@@ -97,7 +97,8 @@ export async function seedMockData() {
         calendarUri: null,
         workSchedule: workSchedule,
       };
-      await storage.createAgent(agent);
+      const createdAgent = await storage.createAgent(agent);
+      await storage.assignAgentToProperty({ tenantId: DEFAULT_TENANT_ID, agentId: createdAgent.id, propertyId: createdProperty.id });
     }
 
     const unitIds: string[] = [];
