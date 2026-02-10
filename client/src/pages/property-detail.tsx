@@ -545,27 +545,32 @@ export default function PropertyDetail() {
               </div>
             </div>
           </div>
-
-          {agents && agents.length > 0 && (
-            <div className="mt-6 pt-6 border-t" data-testid="section-leasing-agents-relocated">
-              <p className="text-sm text-muted-foreground mb-3">Leasing Team</p>
-              <div className="flex flex-wrap gap-4">
-                {agents.map(agent => (
-                  <div key={agent.id} className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                      <User className="h-4 w-4 text-primary/60" />
-                    </div>
-                    <div className="text-sm">
-                      <p className="font-semibold leading-none">{agent.name}</p>
-                      <p className="text-xs text-muted-foreground mt-1">{agent.email}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </CardContent>
       </Card>
+
+      {agents && agents.length > 0 && (
+        <Card className="mb-4" data-testid="section-leasing-agents-relocated">
+          <CardContent className="pt-4">
+            <p className="text-sm text-muted-foreground mb-3 flex items-center gap-2">
+              <Users className="h-4 w-4" />
+              Leasing Team
+            </p>
+            <div className="flex flex-wrap gap-4">
+              {agents.map(agent => (
+                <div key={agent.id} className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                    <User className="h-4 w-4 text-primary/60" />
+                  </div>
+                  <div className="text-sm">
+                    <p className="font-semibold leading-none">{agent.name}</p>
+                    <p className="text-xs text-muted-foreground mt-1">{agent.email}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
         <Card className="border-chart-3/30">
