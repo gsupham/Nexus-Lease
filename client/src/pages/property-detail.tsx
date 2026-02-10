@@ -545,6 +545,25 @@ export default function PropertyDetail() {
               </div>
             </div>
           </div>
+
+          {agents && agents.length > 0 && (
+            <div className="mt-6 pt-6 border-t" data-testid="section-leasing-agents-relocated">
+              <p className="text-sm text-muted-foreground mb-3">Leasing Team</p>
+              <div className="flex flex-wrap gap-4">
+                {agents.map(agent => (
+                  <div key={agent.id} className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                      <User className="h-4 w-4 text-primary/60" />
+                    </div>
+                    <div className="text-sm">
+                      <p className="font-semibold leading-none">{agent.name}</p>
+                      <p className="text-xs text-muted-foreground mt-1">{agent.email}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -759,21 +778,7 @@ export default function PropertyDetail() {
             </div>
           </div>
 
-          {agents && agents.length > 0 && (
-            <div>
-              <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
-                <Users className="h-5 w-5" />
-                Leasing Agents
-              </h2>
-              <div className="flex gap-2 flex-wrap">
-                {agents.map(agent => (
-                  <Badge key={agent.id} variant="secondary" className="text-sm py-1 px-3">
-                    {agent.name}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-          )}
+          {/* Units Grid removed from here */}
         </TabsContent>
 
         <TabsContent value="calendar" className="space-y-6">
