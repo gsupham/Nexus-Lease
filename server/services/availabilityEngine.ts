@@ -180,7 +180,7 @@ export class AvailabilityEngine {
       for (const agent of agents) {
         const ws = agent.workSchedule as Record<string, WorkDaySchedule> | null;
         if (ws) {
-          schedules.push({ agentId: agent.id, agentName: agent.name, schedule: ws });
+          schedules.push({ agentId: agent.id, agentName: `${agent.firstName} ${agent.lastName}`, schedule: ws });
         }
       }
     }
@@ -307,7 +307,7 @@ export class AvailabilityEngine {
       });
 
       if (!hasConflict) {
-        return { agentId: agent.id, agentName: agent.name };
+        return { agentId: agent.id, agentName: `${agent.firstName} ${agent.lastName}` };
       }
     }
 

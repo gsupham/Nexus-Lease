@@ -271,7 +271,7 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
       const agent = lockResult.agentId
         ? await storage.getAgent(property.tenantId, lockResult.agentId)
         : null;
-      const agentName = agent?.name;
+      const agentName = agent ? `${agent.firstName} ${agent.lastName}` : undefined;
 
       const tz = tenantSettings.timezone || 'America/Chicago';
       const tourDateStr = tourStart.toLocaleString('en-US', {
@@ -319,7 +319,7 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
       if (agent?.email) {
         try {
           const agentEmailSent = await sendAgentTourNotification({
-            agentName: agent.name,
+            agentName: `${agent.firstName} ${agent.lastName}`,
             agentEmail: agent.email,
             prospectName,
             prospectPhone,

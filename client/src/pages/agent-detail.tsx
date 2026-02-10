@@ -9,18 +9,42 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
-import { ArrowLeft, User, Mail, Phone, Building, Calendar, Clock, Home, ChevronRight, Pencil, Save, X, Trash2, Plus } from "lucide-react";
+import { ArrowLeft, User, Mail, Phone, Calendar, Clock, Home, Pencil, Save, X, Trash2, Plus } from "lucide-react";
 import { format } from "date-fns";
+
+const COUNTRY_CODES = [
+  { code: "+1", label: "US/CA (+1)" },
+  { code: "+44", label: "UK (+44)" },
+  { code: "+61", label: "AU (+61)" },
+  { code: "+33", label: "FR (+33)" },
+  { code: "+49", label: "DE (+49)" },
+  { code: "+52", label: "MX (+52)" },
+  { code: "+91", label: "IN (+91)" },
+];
+
+function parsePhone(phone: string | null): { countryCode: string; number: string } {
+  if (!phone) return { countryCode: "+1", number: "" };
+  for (const cc of COUNTRY_CODES) {
+    if (phone.startsWith(cc.code)) {
+      return { countryCode: cc.code, number: phone.slice(cc.code.length) };
+    }
+  }
+  if (phone.startsWith("+")) {
+    const match = phone.match(/^(\+\d{1,3})(.*)$/);
+    if (match) return { countryCode: match[1], number: match[2] };
+  }
+  return { countryCode: "+1", number: phone };
+}
 
 interface Agent {
   id: string;
-  name: string;
+  firstName: string;
+  lastName: string;
   email: string;
   phone: string | null;
   role: string;
-  propertyIdLink: string | null;
   calendarUri: string | null;
-  workSchedule: string | null;
+  workSchedule: Record<string, { start: string; end: string; enabled: boolean }> | null;
   createdAt: string;
 }
 
@@ -32,15 +56,12 @@ interface Property {
 
 interface Appointment {
   id: string;
-  unitId: string;
-  unitNumber: string;
   propertyId: string;
   propertyName: string;
   startTimeUtc: string;
   endTimeUtc: string;
   status: string;
   prospectName: string | null;
-  prospectPhone: string | null;
 }
 
 interface WorkDay {
@@ -75,13 +96,23 @@ const formatTime12 = (t: string) => {
   return `${hr % 12 || 12}:${m} ${hr >= 12 ? "PM" : "AM"}`;
 };
 
+function parseSchedule(raw: Agent["workSchedule"]): WorkSchedule | null {
+  if (!raw) return null;
+  if (typeof raw === "object") return raw as WorkSchedule;
+  try {
+    return JSON.parse(raw as unknown as string);
+  } catch {
+    return null;
+  }
+}
+
 export default function AgentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [, navigate] = useLocation();
   const queryClient = useQueryClient();
 
   const [editMode, setEditMode] = useState(false);
-  const [profileForm, setProfileForm] = useState({ name: "", email: "", phone: "", role: "AGENT" });
+  const [profileForm, setProfileForm] = useState({ firstName: "", lastName: "", email: "", countryCode: "+1", phoneNumber: "", role: "AGENT" });
 
   const [scheduleEdit, setScheduleEdit] = useState(false);
   const [scheduleForm, setScheduleForm] = useState<WorkSchedule>(DEFAULT_SCHEDULE);
@@ -132,13 +163,15 @@ export default function AgentDetailPage() {
 
   const updateProfile = useMutation({
     mutationFn: async (data: typeof profileForm) => {
+      const phone = data.phoneNumber.trim() ? `${data.countryCode}${data.phoneNumber.replace(/\D/g, "")}` : null;
       const res = await fetch(`/api/agents/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: data.name,
+          firstName: data.firstName,
+          lastName: data.lastName,
           email: data.email,
-          phone: data.phone || null,
+          phone,
           role: data.role,
         }),
       });
@@ -210,15 +243,20 @@ export default function AgentDetailPage() {
 
   const startEdit = () => {
     if (!agent) return;
-    setProfileForm({ name: agent.name, email: agent.email, phone: agent.phone || "", role: agent.role || "AGENT" });
+    const parsed = parsePhone(agent.phone);
+    setProfileForm({
+      firstName: agent.firstName,
+      lastName: agent.lastName,
+      email: agent.email,
+      countryCode: parsed.countryCode,
+      phoneNumber: parsed.number,
+      role: agent.role || "AGENT",
+    });
     setEditMode(true);
   };
 
   const startScheduleEdit = () => {
-    let schedule = DEFAULT_SCHEDULE;
-    try {
-      if (agent?.workSchedule) schedule = JSON.parse(agent.workSchedule);
-    } catch {}
+    const schedule = parseSchedule(agent?.workSchedule ?? null) || DEFAULT_SCHEDULE;
     setScheduleForm(schedule);
     setScheduleEdit(true);
   };
@@ -247,10 +285,7 @@ export default function AgentDetailPage() {
     );
   }
 
-  let workSchedule: WorkSchedule | null = null;
-  try {
-    if (agent.workSchedule) workSchedule = JSON.parse(agent.workSchedule);
-  } catch {}
+  const workSchedule = parseSchedule(agent.workSchedule ?? null);
 
   const roleBadge = (role: string) => {
     const m: Record<string, string> = {
@@ -282,7 +317,7 @@ export default function AgentDetailPage() {
             <User className="h-8 w-8 text-primary" />
           </div>
           <div>
-            <h1 className="text-3xl font-bold" data-testid="text-agent-name">{agent.name}</h1>
+            <h1 className="text-3xl font-bold" data-testid="text-agent-name">{agent.firstName} {agent.lastName}</h1>
             <Badge variant="outline" className={roleBadge(agent.role || "AGENT")}>
               {agent.role || "Agent"}
             </Badge>
@@ -310,9 +345,15 @@ export default function AgentDetailPage() {
                     updateProfile.mutate(profileForm);
                   }}
                 >
-                  <div>
-                    <Label>Name</Label>
-                    <Input value={profileForm.name} onChange={e => setProfileForm(f => ({ ...f, name: e.target.value }))} data-testid="input-edit-name" />
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <Label>First Name</Label>
+                      <Input value={profileForm.firstName} onChange={e => setProfileForm(f => ({ ...f, firstName: e.target.value }))} data-testid="input-edit-first-name" />
+                    </div>
+                    <div>
+                      <Label>Last Name</Label>
+                      <Input value={profileForm.lastName} onChange={e => setProfileForm(f => ({ ...f, lastName: e.target.value }))} data-testid="input-edit-last-name" />
+                    </div>
                   </div>
                   <div>
                     <Label>Email</Label>
@@ -320,7 +361,25 @@ export default function AgentDetailPage() {
                   </div>
                   <div>
                     <Label>Phone</Label>
-                    <Input value={profileForm.phone} onChange={e => setProfileForm(f => ({ ...f, phone: e.target.value }))} data-testid="input-edit-phone" />
+                    <div className="flex gap-2">
+                      <Select value={profileForm.countryCode} onValueChange={v => setProfileForm(f => ({ ...f, countryCode: v }))}>
+                        <SelectTrigger className="w-[130px]" data-testid="select-edit-country-code">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {COUNTRY_CODES.map(cc => (
+                            <SelectItem key={cc.code} value={cc.code}>{cc.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Input
+                        value={profileForm.phoneNumber}
+                        onChange={e => setProfileForm(f => ({ ...f, phoneNumber: e.target.value }))}
+                        placeholder="5551234567"
+                        className="flex-1"
+                        data-testid="input-edit-phone"
+                      />
+                    </div>
                   </div>
                   <div>
                     <Label>Role</Label>
@@ -561,7 +620,7 @@ export default function AgentDetailPage() {
             <DialogTitle>Delete Agent</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Are you sure you want to delete <strong>{agent.name}</strong>? This action cannot be undone.
+            Are you sure you want to delete <strong>{agent.firstName} {agent.lastName}</strong>? This action cannot be undone.
             Any active bookings with this agent will not be automatically reassigned.
           </p>
           <DialogFooter>

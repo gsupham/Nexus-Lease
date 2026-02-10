@@ -41,7 +41,8 @@ interface Unit {
 
 interface Agent {
   id: string;
-  name: string;
+  firstName: string;
+  lastName: string;
   email: string;
 }
 
@@ -562,7 +563,7 @@ export default function PropertyDetail() {
                     <User className="h-4 w-4 text-primary/60" />
                   </div>
                   <div className="text-sm">
-                    <p className="font-semibold leading-none">{agent.name}</p>
+                    <p className="font-semibold leading-none">{agent.firstName} {agent.lastName}</p>
                     <p className="text-xs text-muted-foreground mt-1">{agent.email}</p>
                   </div>
                 </div>

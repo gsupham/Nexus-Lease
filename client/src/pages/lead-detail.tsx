@@ -47,7 +47,8 @@ interface Unit {
 
 interface Agent {
   id: string;
-  name: string;
+  firstName: string;
+  lastName: string;
   email: string;
 }
 
@@ -234,7 +235,7 @@ export default function LeadDetailPage() {
                       <User className="h-5 w-5 text-primary" />
                     </div>
                     <div>
-                      <p className="font-medium text-primary">{agent.name}</p>
+                      <p className="font-medium text-primary">{agent.firstName} {agent.lastName}</p>
                       <p className="text-sm text-muted-foreground">{agent.email}</p>
                     </div>
                   </div>

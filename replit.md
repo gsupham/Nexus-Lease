@@ -17,6 +17,11 @@ Nexus-Lease is an AI-driven scheduling data bus for multi-family real estate, de
 - **Unified Conversation Handler**: `server/services/conversationHandler.ts` — single service that processes inbound messages from any channel (SMS, email, chat) through one AI brain with function calling. Old `aiCoordinator.ts` deleted (recoverable from git history). Includes escalation detection (keyword + AI response analysis) with `ESCALATED` disposition persistence.
 - **Channel Adapter Pattern**: `ChannelAdapter` interface in conversationHandler.ts. SMS adapter implemented in `server/services/smsChannelAdapter.ts`. Adapters normalize inbound payloads → `InboundMessage`, send outbound via `OutboundMessage`. SMS inbound route refactored to use adapter + handler.
 - **Schema**: Added `ESCALATED` to disposition enum for escalation tracking.
+- **Agent Management System**: Full CRUD for agents — create, edit profile, delete with confirmation. Many-to-many agent↔property via `agent_property_assignments` junction table. Property assignment manager (add/remove). Work schedule editor with day toggles and time pickers.
+- **Agent Name Split**: Single `name` field replaced with `firstName` + `lastName` columns across schema, storage, API, and all UI pages.
+- **Phone Input**: Country code dropdown + phone number as separate UI inputs, combined to single E.164 string for storage.
+- **Role Security**: Admin role removed from agent creation dialog (only Agent/Manager). Admin available in edit form for existing agents.
+- **Schedule Fix**: workSchedule JSONB now typed as native object (not string). `parseSchedule()` helper handles both formats for backward compatibility.
 
 ## User Preferences
 Preferred communication style: Simple, everyday language.

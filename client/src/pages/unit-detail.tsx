@@ -46,7 +46,8 @@ interface Unit {
 
 interface Agent {
   id: string;
-  name: string;
+  firstName: string;
+  lastName: string;
   email: string;
 }
 
@@ -605,7 +606,7 @@ export default function UnitDetail() {
                 <SelectContent>
                   <SelectItem value="none">No agent assigned</SelectItem>
                   {agents?.map((agent) => (
-                    <SelectItem key={agent.id} value={agent.id}>{agent.name}</SelectItem>
+                    <SelectItem key={agent.id} value={agent.id}>{agent.firstName} {agent.lastName}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

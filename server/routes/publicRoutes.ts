@@ -76,7 +76,7 @@ router.get("/properties/:id", asyncHandler(async (req: Request, res: Response) =
     photos: property.photos || [],
     agents: allAgents.map(a => ({
       id: a.id,
-      name: a.name,
+      name: `${a.firstName} ${a.lastName}`,
       role: a.role,
     })),
     units: units.map(u => ({
@@ -244,7 +244,7 @@ router.post("/properties/:id/book-tour", asyncHandler(async (req: Request, res: 
   const tenant = await storage.getTenant(property.tenantId);
   const tenantSettings = await storage.getTenantSettings(property.tenantId);
   const agent = lockResult.agentId ? await storage.getAgent(property.tenantId, lockResult.agentId) : null;
-  const agentName = agent?.name;
+  const agentName = agent ? `${agent.firstName} ${agent.lastName}` : undefined;
   const tz = tenantSettings.timezone || 'America/Chicago';
   const tourDateStr = tourStart.toLocaleString('en-US', {
     weekday: 'short', month: 'short', day: 'numeric',
@@ -324,7 +324,7 @@ router.post("/properties/:id/book-tour", asyncHandler(async (req: Request, res: 
   if (agent?.email) {
     try {
       const agentEmailSent = await sendAgentTourNotification({
-        agentName: agent.name, agentEmail: agent.email, prospectName, prospectPhone: prospectPhone || "", prospectEmail,
+        agentName: `${agent.firstName} ${agent.lastName}`, agentEmail: agent.email, prospectName, prospectPhone: prospectPhone || "", prospectEmail,
         propertyName: property.name, propertyAddress: property.address, tourStart, tourEnd,
         preferredBedrooms: preferredBedrooms || null, preferredBudget: preferredBudget || null,
         tenantName: tenant?.name, tenantFromEmail: tenantSettings.fromEmail || undefined, tenantTimezone: tz,

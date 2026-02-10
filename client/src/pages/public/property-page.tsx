@@ -8,7 +8,8 @@ import BookTourModal from "@/components/BookTourModal";
 
 interface PublicAgent {
   id: string;
-  name: string;
+  firstName: string;
+  lastName: string;
   role: string;
 }
 
@@ -141,7 +142,7 @@ export default function PublicPropertyPage() {
                         <User className="h-4 w-4 text-primary/60" />
                       </div>
                       <div className="text-sm">
-                        <p className="font-semibold leading-none">{agent.name}</p>
+                        <p className="font-semibold leading-none">{agent.firstName} {agent.lastName}</p>
                         <p className="text-xs text-muted-foreground capitalize mt-1">
                           {agent.role === "AGENT" ? "Leasing Agent" : agent.role === "MANAGER" ? "Property Manager" : agent.role}
                         </p>

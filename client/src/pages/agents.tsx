@@ -8,12 +8,23 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
-import { Users, Mail, Phone, Building, Plus } from "lucide-react";
+import { Users, Mail, Phone, Plus } from "lucide-react";
 import { useLocation } from "wouter";
+
+const COUNTRY_CODES = [
+  { code: "+1", label: "US/CA (+1)" },
+  { code: "+44", label: "UK (+44)" },
+  { code: "+61", label: "AU (+61)" },
+  { code: "+33", label: "FR (+33)" },
+  { code: "+49", label: "DE (+49)" },
+  { code: "+52", label: "MX (+52)" },
+  { code: "+91", label: "IN (+91)" },
+];
 
 interface Agent {
   id: string;
-  name: string;
+  firstName: string;
+  lastName: string;
   email: string;
   phone: string | null;
   role: string;
@@ -23,7 +34,7 @@ export default function AgentsPage() {
   const [, navigate] = useLocation();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: "", email: "", phone: "", role: "AGENT" });
+  const [form, setForm] = useState({ firstName: "", lastName: "", email: "", countryCode: "+1", phoneNumber: "", role: "AGENT" });
   const [error, setError] = useState("");
 
   const { data: agents, isLoading } = useQuery<Agent[]>({
@@ -37,13 +48,15 @@ export default function AgentsPage() {
 
   const createMutation = useMutation({
     mutationFn: async (data: typeof form) => {
+      const phone = data.phoneNumber.trim() ? `${data.countryCode}${data.phoneNumber.replace(/\D/g, "")}` : null;
       const res = await fetch("/api/agents", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: data.name,
+          firstName: data.firstName,
+          lastName: data.lastName,
           email: data.email,
-          phone: data.phone || null,
+          phone,
           role: data.role,
         }),
       });
@@ -56,7 +69,7 @@ export default function AgentsPage() {
     onSuccess: (agent) => {
       queryClient.invalidateQueries({ queryKey: ["agents"] });
       setOpen(false);
-      setForm({ name: "", email: "", phone: "", role: "AGENT" });
+      setForm({ firstName: "", lastName: "", email: "", countryCode: "+1", phoneNumber: "", role: "AGENT" });
       setError("");
       navigate(`/agents/${agent.id}`);
     },
@@ -65,8 +78,8 @@ export default function AgentsPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.email.trim()) {
-      setError("Name and email are required");
+    if (!form.firstName.trim() || !form.lastName.trim() || !form.email.trim()) {
+      setError("First name, last name, and email are required");
       return;
     }
     setError("");
@@ -112,15 +125,27 @@ export default function AgentsPage() {
               <DialogTitle>Add New Agent</DialogTitle>
             </DialogHeader>
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <Label htmlFor="name">Full Name</Label>
-                <Input
-                  id="name"
-                  value={form.name}
-                  onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-                  placeholder="Jane Smith"
-                  data-testid="input-agent-name"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label htmlFor="firstName">First Name</Label>
+                  <Input
+                    id="firstName"
+                    value={form.firstName}
+                    onChange={e => setForm(f => ({ ...f, firstName: e.target.value }))}
+                    placeholder="Jane"
+                    data-testid="input-agent-first-name"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="lastName">Last Name</Label>
+                  <Input
+                    id="lastName"
+                    value={form.lastName}
+                    onChange={e => setForm(f => ({ ...f, lastName: e.target.value }))}
+                    placeholder="Smith"
+                    data-testid="input-agent-last-name"
+                  />
+                </div>
               </div>
               <div>
                 <Label htmlFor="email">Email</Label>
@@ -134,14 +159,26 @@ export default function AgentsPage() {
                 />
               </div>
               <div>
-                <Label htmlFor="phone">Phone (optional)</Label>
-                <Input
-                  id="phone"
-                  value={form.phone}
-                  onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
-                  placeholder="+15551234567"
-                  data-testid="input-agent-phone"
-                />
+                <Label>Phone (optional)</Label>
+                <div className="flex gap-2">
+                  <Select value={form.countryCode} onValueChange={v => setForm(f => ({ ...f, countryCode: v }))}>
+                    <SelectTrigger className="w-[130px]" data-testid="select-country-code">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {COUNTRY_CODES.map(cc => (
+                        <SelectItem key={cc.code} value={cc.code}>{cc.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    value={form.phoneNumber}
+                    onChange={e => setForm(f => ({ ...f, phoneNumber: e.target.value }))}
+                    placeholder="5551234567"
+                    className="flex-1"
+                    data-testid="input-agent-phone"
+                  />
+                </div>
               </div>
               <div>
                 <Label htmlFor="role">Role</Label>
@@ -152,7 +189,6 @@ export default function AgentsPage() {
                   <SelectContent>
                     <SelectItem value="AGENT">Agent</SelectItem>
                     <SelectItem value="MANAGER">Manager</SelectItem>
-                    <SelectItem value="ADMIN">Admin</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -188,7 +224,7 @@ export default function AgentsPage() {
               <Card className="hover:border-primary/40 transition-all group cursor-pointer" data-testid={`card-agent-${agent.id}`}>
                 <CardHeader className="pb-2">
                   <CardTitle className="flex items-center justify-between">
-                    <span className="group-hover:text-primary transition-colors">{agent.name}</span>
+                    <span className="group-hover:text-primary transition-colors">{agent.firstName} {agent.lastName}</span>
                     <Badge variant="outline" className={roleBadge(agent.role)}>
                       {agent.role || "Agent"}
                     </Badge>

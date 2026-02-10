@@ -73,7 +73,7 @@ export interface IStorage {
   getAgent(tenantId: string, id: string): Promise<Agent | undefined>;
   getAgentByIdForAuth(id: string): Promise<Agent | undefined>;
   getAgents(tenantId: string, propertyId?: string): Promise<Agent[]>;
-  updateAgent(tenantId: string, id: string, data: Partial<Pick<Agent, "name" | "email" | "phone" | "role">>): Promise<Agent | undefined>;
+  updateAgent(tenantId: string, id: string, data: Partial<Pick<Agent, "firstName" | "lastName" | "email" | "phone" | "role">>): Promise<Agent | undefined>;
   updateAgentSchedule(tenantId: string, id: string, workSchedule: Record<string, { start: string; end: string; enabled: boolean }>): Promise<Agent | undefined>;
   deleteAgent(tenantId: string, id: string): Promise<boolean>;
   assignAgentToProperty(assignment: InsertAgentPropertyAssignment): Promise<AgentPropertyAssignment>;
@@ -302,7 +302,7 @@ export class DbStorage implements IStorage {
     return await db.select().from(agents).where(eq(agents.tenantId, tenantId));
   }
 
-  async updateAgent(tenantId: string, id: string, data: Partial<Pick<Agent, "name" | "email" | "phone" | "role">>): Promise<Agent | undefined> {
+  async updateAgent(tenantId: string, id: string, data: Partial<Pick<Agent, "firstName" | "lastName" | "email" | "phone" | "role">>): Promise<Agent | undefined> {
     const [result] = await db.update(agents).set(data).where(and(eq(agents.tenantId, tenantId), eq(agents.id, id))).returning();
     return result;
   }
@@ -720,7 +720,7 @@ export class DbStorage implements IStorage {
 
       if (agentId) {
         const [agent] = await db.select().from(agents).where(eq(agents.id, agentId)).limit(1);
-        agentName = agent?.name || null;
+        agentName = agent ? `${agent.firstName} ${agent.lastName}` : null;
       }
 
       const [softLock] = await db
@@ -752,7 +752,7 @@ export class DbStorage implements IStorage {
               .from(agents)
               .where(eq(agents.id, lead.assignedAgentId))
               .limit(1);
-            agentName = agent?.name || null;
+            agentName = agent ? `${agent.firstName} ${agent.lastName}` : null;
           }
         }
       } else if (slot.status === "BOOKED") {
@@ -776,7 +776,7 @@ export class DbStorage implements IStorage {
               .from(agents)
               .where(eq(agents.id, lead.assignedAgentId))
               .limit(1);
-            agentName = agent?.name || null;
+            agentName = agent ? `${agent.firstName} ${agent.lastName}` : null;
           }
         }
       }

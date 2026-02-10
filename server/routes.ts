@@ -228,7 +228,8 @@ export async function registerRoutes(
   }));
 
   const createAgentSchema = z.object({
-    name: z.string().min(1, "Name is required"),
+    firstName: z.string().min(1, "First name is required"),
+    lastName: z.string().min(1, "Last name is required"),
     email: z.string().email("Valid email is required"),
     phone: z.string().nullable().optional(),
     role: z.enum(["ADMIN", "MANAGER", "AGENT"]).optional().default("AGENT"),
@@ -242,7 +243,8 @@ export async function registerRoutes(
     }
     const agent = await storage.createAgent({
       tenantId,
-      name: validation.data.name,
+      firstName: validation.data.firstName,
+      lastName: validation.data.lastName,
       email: validation.data.email,
       phone: validation.data.phone || null,
       role: validation.data.role,
@@ -251,7 +253,8 @@ export async function registerRoutes(
   }));
 
   const updateAgentSchema = z.object({
-    name: z.string().min(1).optional(),
+    firstName: z.string().min(1).optional(),
+    lastName: z.string().min(1).optional(),
     email: z.string().email().optional(),
     phone: z.string().nullable().optional(),
     role: z.enum(["ADMIN", "MANAGER", "AGENT"]).optional(),
