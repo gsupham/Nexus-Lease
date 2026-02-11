@@ -434,22 +434,22 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
 
       console.log(`[BOOK TOUR] Matched slot: ${matchingSlot.startTime.toISOString()} (diff: ${Math.abs(matchingSlot.startTime.getTime() - tourStart.getTime())}ms)`);
       const prospectId = `prospect_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-      const lockResult = await availabilityEngine.requestPropertySoftLock(
+      const bookingResult = await availabilityEngine.createDirectBooking(
         property.tenantId, prospectId, property.id, tourStart, tourEnd,
       );
-      if (!lockResult.success) {
-        return JSON.stringify({ error: lockResult.reason || "Unable to reserve this time slot" });
+      if (!bookingResult.success) {
+        return JSON.stringify({ error: bookingResult.reason || "Unable to reserve this time slot" });
       }
       const conversation = await storage.createOrUpdateLeadConversation({
         tenantId: property.tenantId, prospectId, prospectName, prospectPhone, prospectEmail,
-        source: "WEBSITE_CHAT", currentState: "SOFT_LOCKED",
+        source: "WEBSITE_CHAT", currentState: "CONFIRMING",
         activePropertyId: property.id, activeUnitId: unitIdOfInterest || null,
         preferredBedrooms: preferredBedrooms || null, preferredBudget: preferredBudget || null,
         tourStartTime: tourStart, tourEndTime: tourEnd,
       });
       const tenant = await storage.getTenant(property.tenantId);
       const tenantSettings = await storage.getTenantSettings(property.tenantId);
-      const agent = lockResult.agentId ? await storage.getAgent(property.tenantId, lockResult.agentId) : null;
+      const agent = bookingResult.agentId ? await storage.getAgent(property.tenantId, bookingResult.agentId) : null;
       const agentName = agent ? `${agent.firstName} ${agent.lastName}` : undefined;
       const tz = tenantSettings.timezone || 'America/Chicago';
       const tourDateStr = tourStart.toLocaleString('en-US', {
@@ -510,14 +510,14 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         }
       }
 
-      console.log(`[NOTIFICATION] Summary for booking ${lockResult.lockId}:`, JSON.stringify(notificationResults));
+      console.log(`[NOTIFICATION] Summary for booking ${bookingResult.bookingId}:`, JSON.stringify(notificationResults));
 
       const emailNote = notificationResults.prospectEmail
         ? "A confirmation email has been sent."
         : "We were unable to send a confirmation email, but your tour is still booked.";
 
       return JSON.stringify({
-        success: true, lockId: lockResult.lockId, expiresAt: lockResult.expiresAt,
+        success: true, bookingId: bookingResult.bookingId,
         conversationId: conversation.id, prospectId,
         agentName: agentName || "A leasing agent will be assigned",
         tourTime: { start: tourStart.toISOString(), end: tourEnd.toISOString() },

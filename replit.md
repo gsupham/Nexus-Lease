@@ -22,6 +22,8 @@ Nexus-Lease is an AI-driven scheduling data bus for multi-family real estate, de
 - **Phone Input**: Country code dropdown + phone number as separate UI inputs, combined to single E.164 string for storage.
 - **Role Security**: Admin role removed from agent creation dialog (only Agent/Manager). Admin available in edit form for existing agents.
 - **Schedule Fix**: workSchedule JSONB now typed as native object (not string). `parseSchedule()` helper handles both formats for backward compatibility.
+- **Timezone-Aware Availability**: `generateTourSlots()` and `findAvailableAgent()` now interpret agent schedule hours in the property's timezone (e.g. America/Denver) and convert to UTC. Uses built-in `Intl.DateTimeFormat` — no external library needed. Helper functions: `localTimeToUtc()`, `getDayInTimezone()`.
+- **Direct Booking (No Soft Locks)**: Booking endpoints (`book-tour` public page, chatbot `bookTour`, manual booking) now skip soft locks. They create `availability_cache` entries with status `BOOKED` directly via `createDirectBooking()`. Lead conversations created in `CONFIRMING` state. Soft lock infrastructure remains in codebase but is unused by booking flows.
 
 ## User Preferences
 Preferred communication style: Simple, everyday language.

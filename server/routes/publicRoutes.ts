@@ -225,17 +225,17 @@ router.post("/properties/:id/book-tour", asyncHandler(async (req: Request, res: 
 
   const prospectId = `prospect_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
-  const lockResult = await availabilityEngine.requestPropertySoftLock(
+  const bookingResult = await availabilityEngine.createDirectBooking(
     property.tenantId, prospectId, property.id, tourStart, tourEnd
   );
 
-  if (!lockResult.success) {
-    return sendError(res, lockResult.reason || "This time slot is no longer available", 409);
+  if (!bookingResult.success) {
+    return sendError(res, bookingResult.reason || "This time slot is no longer available", 409);
   }
 
   await storage.createOrUpdateLeadConversation({
     tenantId: property.tenantId, prospectId, prospectName, prospectPhone: prospectPhone || "", prospectEmail,
-    source: "WEBSITE_CHAT", currentState: "SOFT_LOCKED",
+    source: "WEBSITE_CHAT", currentState: "CONFIRMING",
     activePropertyId: property.id, activeUnitId: null,
     preferredBedrooms: preferredBedrooms || null, preferredBudget: preferredBudget || null,
     tourStartTime: tourStart, tourEndTime: tourEnd,
@@ -243,7 +243,7 @@ router.post("/properties/:id/book-tour", asyncHandler(async (req: Request, res: 
 
   const tenant = await storage.getTenant(property.tenantId);
   const tenantSettings = await storage.getTenantSettings(property.tenantId);
-  const agent = lockResult.agentId ? await storage.getAgent(property.tenantId, lockResult.agentId) : null;
+  const agent = bookingResult.agentId ? await storage.getAgent(property.tenantId, bookingResult.agentId) : null;
   const agentName = agent ? `${agent.firstName} ${agent.lastName}` : undefined;
   const tz = tenantSettings.timezone || 'America/Chicago';
   const tourDateStr = tourStart.toLocaleString('en-US', {
@@ -352,11 +352,11 @@ router.post("/properties/:id/book-tour", asyncHandler(async (req: Request, res: 
     }
   }
 
-  console.log(`[NOTIFICATION] Direct booking summary for ${lockResult.lockId}:`, JSON.stringify(notificationResults));
+  console.log(`[NOTIFICATION] Direct booking summary for ${bookingResult.bookingId}:`, JSON.stringify(notificationResults));
 
   sendSuccess(res, {
     success: true,
-    lockId: lockResult.lockId,
+    bookingId: bookingResult.bookingId,
     agentName: agentName || "A leasing agent will be assigned",
     tourTime: { start: tourStart.toISOString(), end: tourEnd.toISOString() },
     propertyName: property.name,

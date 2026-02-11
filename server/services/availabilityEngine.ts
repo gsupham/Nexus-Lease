@@ -4,8 +4,13 @@
 // Generates tour availability at the PROPERTY level (not per-unit). The engine:
 // 1. Looks up agents assigned to the property and uses their work schedules
 // 2. If NO agents have schedules, falls back to tenant business hours
-// 3. Checks existing bookings/locks to avoid double-booking any agent
+// 3. Checks existing bookings to avoid double-booking any agent
 // 4. Returns de-duplicated time slots sorted chronologically
+//
+// TIMEZONE HANDLING: Agent schedule hours (e.g. 9:00-17:00) are interpreted
+// in the property's timezone (e.g. America/Denver). The engine converts them
+// to UTC for storage and comparison. This ensures a 9-5 schedule in Denver
+// shows as 9 AM-5 PM Mountain Time to the user, not 9 AM-5 PM UTC.
 //
 // All slots have unitId = null because tours are property-level. The agent
 // assigned to the tour will show the prospect whichever units match their
@@ -13,10 +18,9 @@
 // ============================================================================
 
 import { storage } from "../storage";
-import type { InsertAvailabilityCache, InsertSoftLock } from "@shared/schema";
+import type { InsertAvailabilityCache } from "@shared/schema";
 import { DEFAULT_BUSINESS_HOURS } from "@shared/schema";
 
-const DEFAULT_SOFT_LOCK_TTL_MINUTES = 10;
 const TOUR_SLOT_DURATION_MINUTES = 60;
 const DAYS_AHEAD = 14;
 const DAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
@@ -40,15 +44,43 @@ export interface AvailabilityCheckResult {
   reason?: string;
 }
 
-export interface SoftLockResult {
+export interface DirectBookingResult {
   success: boolean;
-  lockId?: string;
-  expiresAt?: Date;
+  bookingId?: string;
   agentId?: string;
+  agentName?: string;
   reason?: string;
 }
 
+function localTimeToUtc(year: number, month: number, day: number, hour: number, minute: number, timezone: string): Date {
+  const utcRef = new Date(Date.UTC(year, month, day, hour, minute, 0, 0));
+  const tzStr = utcRef.toLocaleString('en-US', { timeZone: timezone });
+  const tzDate = new Date(tzStr);
+  const offset = tzDate.getTime() - utcRef.getTime();
+  return new Date(utcRef.getTime() - offset);
+}
+
+function getDayInTimezone(utcDate: Date, timezone: string): { year: number; month: number; day: number; dayOfWeek: number } {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short',
+  }).formatToParts(utcDate);
+  const year = parseInt(parts.find(p => p.type === 'year')!.value);
+  const month = parseInt(parts.find(p => p.type === 'month')!.value) - 1;
+  const day = parseInt(parts.find(p => p.type === 'day')!.value);
+  const weekdayStr = parts.find(p => p.type === 'weekday')!.value.toLowerCase();
+  const weekdays: Record<string, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+  return { year, month, day, dayOfWeek: weekdays[weekdayStr] ?? 0 };
+}
+
 export class AvailabilityEngine {
+  private async getPropertyTimezone(tenantId: string, propertyId: string): Promise<string> {
+    const property = await storage.getProperty(tenantId, propertyId);
+    if (property?.timezone) return property.timezone;
+    const settings = await storage.getTenantSettings(tenantId);
+    return settings.timezone || 'America/Chicago';
+  }
+
   async checkPropertyAvailability(tenantId: string, propertyId: string, startTimeUtc: Date, endTimeUtc: Date): Promise<AvailabilityCheckResult> {
     const conflicts: string[] = [];
 
@@ -151,9 +183,9 @@ export class AvailabilityEngine {
       return iso;
     }
     
-    const dayNames = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+    const dayNamesList = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
     const lowerInput = input.toLowerCase().trim();
-    const dayIndex = dayNames.indexOf(lowerInput);
+    const dayIndex = dayNamesList.indexOf(lowerInput);
     if (dayIndex !== -1) {
       const match = allSlots.find(s => s.startTime.getDay() === dayIndex);
       if (match) {
@@ -171,8 +203,9 @@ export class AvailabilityEngine {
     const agents = await storage.getAgents(tenantId, propertyId);
     const settings = await storage.getTenantSettings(tenantId);
     const leadTimeHours = settings.tourLeadTimeHours || 2;
+    const timezone = await this.getPropertyTimezone(tenantId, propertyId);
 
-    console.log(`[AVAILABILITY] Property ${propertyId}: found ${agents.length} agents`);
+    console.log(`[AVAILABILITY] Property ${propertyId}: found ${agents.length} agents, timezone=${timezone}`);
 
     const schedules: Array<{ agentId?: string; agentName?: string; schedule: Record<string, WorkDaySchedule> }> = [];
 
@@ -215,8 +248,9 @@ export class AvailabilityEngine {
 
     for (const { agentId, agentName, schedule } of schedules) {
       for (let dayOffset = 0; dayOffset < DAYS_AHEAD; dayOffset++) {
-        const date = new Date(now.getTime() + dayOffset * 24 * 60 * 60 * 1000);
-        const dayName = DAY_NAMES[date.getDay()];
+        const dayUtc = new Date(now.getTime() + dayOffset * 24 * 60 * 60 * 1000);
+        const localDay = getDayInTimezone(dayUtc, timezone);
+        const dayName = DAY_NAMES[localDay.dayOfWeek];
         const daySchedule = schedule[dayName];
 
         if (!daySchedule || !daySchedule.enabled) continue;
@@ -224,29 +258,26 @@ export class AvailabilityEngine {
         const [startHour, startMin] = daySchedule.start.split(':').map(Number);
         const [endHour, endMin] = daySchedule.end.split(':').map(Number);
 
-        let slotStart = new Date(date);
-        slotStart.setHours(startHour, startMin, 0, 0);
+        let slotStartUtc = localTimeToUtc(localDay.year, localDay.month, localDay.day, startHour, startMin, timezone);
+        const dayEndUtc = localTimeToUtc(localDay.year, localDay.month, localDay.day, endHour, endMin, timezone);
 
-        const dayEnd = new Date(date);
-        dayEnd.setHours(endHour, endMin, 0, 0);
+        while (slotStartUtc.getTime() + TOUR_SLOT_DURATION_MINUTES * 60 * 1000 <= dayEndUtc.getTime()) {
+          const slotEndUtc = new Date(slotStartUtc.getTime() + TOUR_SLOT_DURATION_MINUTES * 60 * 1000);
 
-        while (slotStart.getTime() + TOUR_SLOT_DURATION_MINUTES * 60 * 1000 <= dayEnd.getTime()) {
-          const slotEnd = new Date(slotStart.getTime() + TOUR_SLOT_DURATION_MINUTES * 60 * 1000);
-
-          if (slotStart.getTime() > now.getTime() + minLeadMs) {
-            const key = `${slotStart.getTime()}-${slotEnd.getTime()}-${agentId || 'default'}`;
-            if (!seenKeys.has(key) && !isAgentBlocked(agentId, slotStart, slotEnd)) {
+          if (slotStartUtc.getTime() > now.getTime() + minLeadMs) {
+            const key = `${slotStartUtc.getTime()}-${slotEndUtc.getTime()}-${agentId || 'default'}`;
+            if (!seenKeys.has(key) && !isAgentBlocked(agentId, slotStartUtc, slotEndUtc)) {
               seenKeys.add(key);
               allSlots.push({
-                startTime: new Date(slotStart),
-                endTime: new Date(slotEnd),
+                startTime: new Date(slotStartUtc),
+                endTime: new Date(slotEndUtc),
                 agentId,
                 agentName,
               });
             }
           }
 
-          slotStart = new Date(slotStart.getTime() + TOUR_SLOT_DURATION_MINUTES * 60 * 1000);
+          slotStartUtc = new Date(slotStartUtc.getTime() + TOUR_SLOT_DURATION_MINUTES * 60 * 1000);
         }
       }
     }
@@ -270,14 +301,11 @@ export class AvailabilityEngine {
     return uniqueTimeSlots;
   }
 
-  // Finds the first agent at this property who is (a) working during the
-  // requested time and (b) has no conflicting bookings or active soft locks.
-  // Returns null if no agents are available (booking can still proceed without
-  // an assigned agent — the system will note "agent TBD").
   async findAvailableAgent(tenantId: string, propertyId: string, startTimeUtc: Date, endTimeUtc: Date): Promise<{ agentId: string; agentName: string } | null> {
     const agents = await storage.getAgents(tenantId, propertyId);
     if (agents.length === 0) return null;
 
+    const timezone = await this.getPropertyTimezone(tenantId, propertyId);
     const now = new Date();
     const blockedSlots = await storage.getBookedSlotsForProperty(tenantId, propertyId, startTimeUtc, endTimeUtc);
 
@@ -285,18 +313,17 @@ export class AvailabilityEngine {
       const ws = agent.workSchedule as Record<string, WorkDaySchedule> | null;
       if (!ws) continue;
 
-      const dayName = DAY_NAMES[startTimeUtc.getDay()];
+      const localDay = getDayInTimezone(startTimeUtc, timezone);
+      const dayName = DAY_NAMES[localDay.dayOfWeek];
       const daySchedule = ws[dayName];
       if (!daySchedule || !daySchedule.enabled) continue;
 
       const [startH, startM] = daySchedule.start.split(':').map(Number);
       const [endH, endM] = daySchedule.end.split(':').map(Number);
-      const schedStart = new Date(startTimeUtc);
-      schedStart.setHours(startH, startM, 0, 0);
-      const schedEnd = new Date(startTimeUtc);
-      schedEnd.setHours(endH, endM, 0, 0);
+      const schedStartUtc = localTimeToUtc(localDay.year, localDay.month, localDay.day, startH, startM, timezone);
+      const schedEndUtc = localTimeToUtc(localDay.year, localDay.month, localDay.day, endH, endM, timezone);
 
-      if (startTimeUtc < schedStart || endTimeUtc > schedEnd) continue;
+      if (startTimeUtc.getTime() < schedStartUtc.getTime() || endTimeUtc.getTime() > schedEndUtc.getTime()) continue;
 
       const hasConflict = blockedSlots.some(slot => {
         if (slot.agentId !== agent.id) return false;
@@ -314,53 +341,40 @@ export class AvailabilityEngine {
     return null;
   }
 
-  // Creates a soft lock (temporary hold) on a time slot at a property.
-  // Steps: (1) find an available agent, (2) create an availability_cache entry
-  // with status SOFT_LOCK, (3) create a soft_locks record with TTL.
-  // The lock prevents other negotiations from booking this agent at this time.
-  // TTL is tenant-configurable (default 10 minutes) — if not confirmed, the
-  // lock expires and the slot becomes available again.
-  async requestPropertySoftLock(
+  async createDirectBooking(
     tenantId: string,
     prospectId: string,
     propertyId: string,
     startTimeUtc: Date,
     endTimeUtc: Date
-  ): Promise<SoftLockResult> {
-    const agent = await this.findAvailableAgent(tenantId, propertyId, startTimeUtc, endTimeUtc);
+  ): Promise<DirectBookingResult> {
+    const availability = await this.checkPropertyAvailability(tenantId, propertyId, startTimeUtc, endTimeUtc);
+    if (!availability.available) {
+      return { success: false, reason: availability.reason || "Time slot is not available" };
+    }
 
-    const settings = await storage.getTenantSettings(tenantId);
-    const ttlMinutes = settings.softLockDurationMinutes || DEFAULT_SOFT_LOCK_TTL_MINUTES;
-    const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+    const agent = await this.findAvailableAgent(tenantId, propertyId, startTimeUtc, endTimeUtc);
 
     const cacheEntry: InsertAvailabilityCache = {
       tenantId,
       propertyId,
       agentId: agent?.agentId || null,
-      unitId: null, // Always null — tours are property-level, not unit-specific
+      unitId: null,
       startTimeUtc,
       endTimeUtc,
-      status: "SOFT_LOCK",
-      source: `NEGOTIATION:${prospectId}`,
-      lockExpiresAt: expiresAt,
+      status: "BOOKED",
+      source: `BOOKING:${prospectId}`,
+      lockExpiresAt: null,
     };
     const createdEntry = await storage.createAvailabilityEntry(cacheEntry);
 
-    const softLock: InsertSoftLock = {
-      tenantId,
-      prospectId,
-      slotId: createdEntry.id,
-      expiresAt: expiresAt,
-    };
-    const createdLock = await storage.createSoftLock(softLock);
-
-    console.log(`Soft lock granted for ${prospectId} at property ${propertyId} with agent ${agent?.agentName || 'unassigned'} (expires: ${expiresAt.toISOString()})`);
+    console.log(`[BOOKING] Direct booking created for ${prospectId} at property ${propertyId} with agent ${agent?.agentName || 'unassigned'} (${startTimeUtc.toISOString()} - ${endTimeUtc.toISOString()})`);
 
     return {
       success: true,
-      lockId: createdLock.id,
-      expiresAt,
+      bookingId: createdEntry.id,
       agentId: agent?.agentId,
+      agentName: agent?.agentName,
     };
   }
 
@@ -373,18 +387,6 @@ export class AvailabilityEngine {
     if (expiredLocks.length > 0) {
       console.log(`Cleaned up ${expiredLocks.length} expired soft locks`);
     }
-  }
-
-  async releaseOtherLocksForProspect(prospectId: string, keepSlotId: string): Promise<number> {
-    const allLocks = await storage.getSoftLocksByProspectId(prospectId);
-    let releasedCount = 0;
-    for (const lock of allLocks) {
-      if (lock.slotId !== keepSlotId) {
-        await this.breakSoftLock(lock.id);
-        releasedCount++;
-      }
-    }
-    return releasedCount;
   }
 
   async breakSoftLock(lockId: string): Promise<boolean> {

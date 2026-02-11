@@ -474,7 +474,7 @@ export async function registerRoutes(
     }
     const { prospectId, propertyId, startTimeUtc, endTimeUtc } = parsed.data;
     const tenantId = getTenantId(req);
-    const result = await availabilityEngine.requestPropertySoftLock(tenantId, prospectId, propertyId, startTimeUtc, endTimeUtc);
+    const result = await availabilityEngine.createDirectBooking(tenantId, prospectId, propertyId, startTimeUtc, endTimeUtc);
     sendSuccess(res, result);
   }));
 
@@ -503,10 +503,10 @@ export async function registerRoutes(
     const prospectId = `manual-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     const tenantId = getTenantId(req);
     
-    const softLockResult = await availabilityEngine.requestPropertySoftLock(tenantId, prospectId, propertyId, startTimeUtc, endTimeUtc);
+    const bookingResult = await availabilityEngine.createDirectBooking(tenantId, prospectId, propertyId, startTimeUtc, endTimeUtc);
     
-    if (!softLockResult.success) {
-      return sendError(res, softLockResult.reason || "Time slot not available");
+    if (!bookingResult.success) {
+      return sendError(res, bookingResult.reason || "Time slot not available");
     }
     
     await storage.createOrUpdateLeadConversation({
@@ -516,7 +516,7 @@ export async function registerRoutes(
       prospectPhone,
       prospectEmail: prospectEmail || null,
       source: "WALK_IN",
-      currentState: "SOFT_LOCKED",
+      currentState: "CONFIRMING",
       activePropertyId: propertyId,
       activeUnitId: unitId || null,
       assignedAgentId: assignedAgentId || null,
@@ -525,8 +525,8 @@ export async function registerRoutes(
     sendSuccess(res, { 
       success: true, 
       prospectId, 
-      softLockId: softLockResult.lockId,
-      expiresAt: softLockResult.expiresAt
+      bookingId: bookingResult.bookingId,
+      agentName: bookingResult.agentName,
     }, 201);
   }));
 
