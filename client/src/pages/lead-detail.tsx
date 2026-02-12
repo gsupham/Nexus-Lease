@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ArrowLeft, User, Mail, Phone, MessageSquare, Building, Calendar, Clock, CheckCircle } from "lucide-react";
-import { format } from "date-fns";
+import { formatInTimezone, formatDateTimeInTimezone } from "@/lib/timezone";
 import { toast } from "sonner";
 import { SOURCE_COLORS, STATE_COLORS, DISPOSITION_LABELS, DISPOSITION_COLORS, DISPOSITIONS } from "@/lib/constants";
 
@@ -55,6 +55,7 @@ interface Agent {
 interface Property {
   id: string;
   name: string;
+  timezone: string;
 }
 
 export default function LeadDetailPage() {
@@ -175,7 +176,7 @@ export default function LeadDetailPage() {
               </Badge>
             </div>
             <p className="text-muted-foreground text-sm mt-1">
-              Created {format(new Date(lead.createdAt), "MMM d, yyyy 'at' h:mm a")}
+              Created {formatDateTimeInTimezone(lead.createdAt, property?.timezone || "America/Chicago")}
             </p>
           </div>
         </div>
@@ -352,7 +353,7 @@ export default function LeadDetailPage() {
                           </Badge>
                           <span className="text-xs text-muted-foreground flex items-center gap-1">
                             <Clock className="h-3 w-3" />
-                            {format(new Date(message.createdAt), "MMM d, h:mm a")}
+                            {formatInTimezone(message.createdAt, property?.timezone || "America/Chicago", { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                           </span>
                         </div>
                         <p className="text-sm">{message.content}</p>

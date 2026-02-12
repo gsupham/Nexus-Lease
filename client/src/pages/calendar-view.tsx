@@ -26,7 +26,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Calendar, Database, Zap, Building, Home, User, Phone, Mail, MessageSquare, Plus, ExternalLink, Eye, EyeOff } from "lucide-react";
-import { format, addDays, startOfDay, addHours } from "date-fns";
+import { format, addDays, startOfDay } from "date-fns";
+import { localTimeToUtc, getDayInTimezone, formatTimeInTimezone, formatFullDateInTimezone, formatInTimezone, timezoneAbbreviation, getLocalDateString } from "@/lib/timezone";
 import { toast } from "sonner";
 
 interface Property {
@@ -93,6 +94,16 @@ export default function CalendarView() {
   const [prospectName, setProspectName] = useState("");
   const [prospectPhone, setProspectPhone] = useState("");
   const [prospectEmail, setProspectEmail] = useState("");
+
+  const { data: tenantSettings } = useQuery<{ timezone: string }>({
+    queryKey: ["tenantSettings"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/settings");
+      if (!res.ok) throw new Error("Failed to fetch settings");
+      return res.json();
+    },
+  });
+  const displayTimezone = tenantSettings?.timezone || "America/Chicago";
 
   const { data: properties, isLoading: propertiesLoading } = useQuery<Property[]>({
     queryKey: ["properties"],
@@ -257,8 +268,9 @@ export default function CalendarView() {
   };
 
   const getSlotProperties = (day: Date, hour: number) => {
-    const slotStart = addHours(startOfDay(day), hour);
-    const slotEnd = addHours(slotStart, 1);
+    const dayInfo = getDayInTimezone(day, displayTimezone);
+    const slotStart = localTimeToUtc(dayInfo.year, dayInfo.month, dayInfo.day, hour, 0, displayTimezone);
+    const slotEnd = new Date(slotStart.getTime() + 3600000);
 
     const results: Array<{
       propertyId: string;
@@ -403,7 +415,7 @@ export default function CalendarView() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Calendar className="h-5 w-5" />
-                All Properties Calendar
+                All Properties Calendar ({timezoneAbbreviation(displayTimezone)})
               </CardTitle>
               <div className="flex gap-4 mt-2 flex-wrap">
                 <div className="flex items-center gap-2 text-sm">
@@ -427,8 +439,8 @@ export default function CalendarView() {
                     <div></div>
                     {days.map((day, i) => (
                       <div key={i} className="text-center text-xs text-muted-foreground">
-                        <div className="font-semibold">{format(day, "EEE")}</div>
-                        <div>{format(day, "MMM d")}</div>
+                        <div className="font-semibold">{formatInTimezone(day, displayTimezone, { weekday: 'short' })}</div>
+                        <div>{formatInTimezone(day, displayTimezone, { month: 'short', day: 'numeric' })}</div>
                       </div>
                     ))}
                   </div>
@@ -440,8 +452,9 @@ export default function CalendarView() {
                       </div>
                       {days.map((day, dayIdx) => {
                         const slotEntries = getSlotProperties(day, hour);
-                        const slotStart = addHours(startOfDay(day), hour);
-                        const slotEnd = addHours(slotStart, 1);
+                        const dayInfo = getDayInTimezone(day, displayTimezone);
+                        const slotStart = localTimeToUtc(dayInfo.year, dayInfo.month, dayInfo.day, hour, 0, displayTimezone);
+                        const slotEnd = new Date(slotStart.getTime() + 3600000);
                         const hasActivity = slotEntries.length > 0;
 
                         if (!hasActivity) {
@@ -449,7 +462,7 @@ export default function CalendarView() {
                             <div
                               key={dayIdx}
                               className="h-8 rounded bg-muted/30"
-                              data-testid={`slot-${format(day, "yyyy-MM-dd")}-${hour}`}
+                              data-testid={`slot-${getLocalDateString(day, displayTimezone)}-${hour}`}
                             />
                           );
                         }
@@ -475,7 +488,7 @@ export default function CalendarView() {
                               }}
                               className={`h-8 rounded cursor-pointer transition-all flex items-center justify-center group ${getStatusStyle(entry.status, entry.propertyId)} hover:opacity-80`}
                               title={`${entry.propertyName} - ${entry.status}`}
-                              data-testid={`slot-${format(day, "yyyy-MM-dd")}-${hour}`}
+                              data-testid={`slot-${getLocalDateString(day, displayTimezone)}-${hour}`}
                             >
                               <span className="text-[9px] font-bold opacity-70">{entry.propertyName.charAt(0)}</span>
                             </div>
@@ -486,7 +499,7 @@ export default function CalendarView() {
                           <div
                             key={dayIdx}
                             className="h-8 rounded flex gap-[1px] overflow-hidden"
-                            data-testid={`slot-${format(day, "yyyy-MM-dd")}-${hour}`}
+                            data-testid={`slot-${getLocalDateString(day, displayTimezone)}-${hour}`}
                           >
                             {slotEntries.map((entry) => (
                               <div
@@ -535,12 +548,12 @@ export default function CalendarView() {
           {selectedAppointment ? (
             <div className="space-y-4 pt-2">
               <div className="p-3 rounded-lg bg-muted/50">
-                <p className="text-sm text-muted-foreground mb-1">Date & Time</p>
+                <p className="text-sm text-muted-foreground mb-1">Date & Time ({timezoneAbbreviation(displayTimezone)})</p>
                 <p className="font-semibold">
-                  {format(new Date(selectedAppointment.startTimeUtc), "EEEE, MMM d, yyyy")}
+                  {formatFullDateInTimezone(selectedAppointment.startTimeUtc, displayTimezone)}
                 </p>
                 <p className="text-sm">
-                  {format(new Date(selectedAppointment.startTimeUtc), "h:mm a")} - {format(new Date(selectedAppointment.endTimeUtc), "h:mm a")}
+                  {formatTimeInTimezone(selectedAppointment.startTimeUtc, displayTimezone)} - {formatTimeInTimezone(selectedAppointment.endTimeUtc, displayTimezone)}
                 </p>
               </div>
 
@@ -641,12 +654,12 @@ export default function CalendarView() {
           <div className="space-y-4 pt-2">
             {bookingSlotStart && bookingSlotEnd && bookingPropertyId && (
               <div className="p-3 rounded-lg bg-muted/50">
-                <p className="text-sm text-muted-foreground mb-1">Time Slot</p>
+                <p className="text-sm text-muted-foreground mb-1">Time Slot ({timezoneAbbreviation(displayTimezone)})</p>
                 <p className="font-semibold">
-                  {format(bookingSlotStart, "EEEE, MMM d, yyyy")}
+                  {formatFullDateInTimezone(bookingSlotStart, displayTimezone)}
                 </p>
                 <p className="text-sm">
-                  {format(bookingSlotStart, "h:mm a")} - {format(bookingSlotEnd, "h:mm a")}
+                  {formatTimeInTimezone(bookingSlotStart, displayTimezone)} - {formatTimeInTimezone(bookingSlotEnd, displayTimezone)}
                 </p>
                 <p className="text-sm text-muted-foreground mt-1">
                   {getPropertyName(bookingPropertyId)}

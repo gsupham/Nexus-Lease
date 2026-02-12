@@ -15,7 +15,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { format, addDays, startOfDay, addHours } from "date-fns";
+import { addDays, startOfDay } from "date-fns";
+import { localTimeToUtc, getDayInTimezone, formatTimeInTimezone, formatFullDateInTimezone, formatInTimezone, timezoneAbbreviation, getLocalDateString } from "@/lib/timezone";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -344,9 +345,12 @@ export default function UnitDetail() {
   const days = Array.from({ length: 14 }, (_, i) => addDays(startOfDay(selectedDate), i));
   const hours = Array.from({ length: 10 }, (_, i) => i + 8);
 
+  const tz = property?.timezone || "America/Chicago";
+
   const getSlotStatus = (day: Date, hour: number) => {
-    const slotStart = addHours(startOfDay(day), hour);
-    const slotEnd = addHours(slotStart, 1);
+    const dayInfo = getDayInTimezone(day, tz);
+    const slotStart = localTimeToUtc(dayInfo.year, dayInfo.month, dayInfo.day, hour, 0, tz);
+    const slotEnd = new Date(slotStart.getTime() + 3600000);
 
     const availability = calendarData?.availability?.find(a => {
       const aStart = new Date(a.startTimeUtc);
@@ -614,7 +618,7 @@ export default function UnitDetail() {
               <div className="flex items-center justify-between">
                 <CardTitle className="flex items-center gap-2">
                   <Calendar className="h-5 w-5" />
-                  Availability Calendar
+                  Availability Calendar ({timezoneAbbreviation(tz)})
                 </CardTitle>
                 <div className="flex gap-2">
                   <Dialog open={slotDialogOpen} onOpenChange={setSlotDialogOpen}>
@@ -754,8 +758,8 @@ export default function UnitDetail() {
                     <div></div>
                     {days.map((day, i) => (
                       <div key={i} className="text-center text-xs text-muted-foreground">
-                        <div className="font-semibold">{format(day, "EEE")}</div>
-                        <div>{format(day, "MMM d")}</div>
+                        <div className="font-semibold">{formatInTimezone(day, tz, { weekday: 'short' })}</div>
+                        <div>{formatInTimezone(day, tz, { month: 'short', day: 'numeric' })}</div>
                       </div>
                     ))}
                   </div>
@@ -767,8 +771,9 @@ export default function UnitDetail() {
                       </div>
                       {days.map((day, dayIdx) => {
                         const slot = getSlotStatus(day, hour);
-                        const slotStart = addHours(startOfDay(day), hour);
-                        const slotEnd = addHours(slotStart, 1);
+                        const dayInfo = getDayInTimezone(day, tz);
+                        const slotStart = localTimeToUtc(dayInfo.year, dayInfo.month, dayInfo.day, hour, 0, tz);
+                        const slotEnd = new Date(slotStart.getTime() + 3600000);
                         return (
                           <div
                             key={dayIdx}
@@ -790,7 +795,7 @@ export default function UnitDetail() {
                               slot.status === "BOOKED" ? "bg-primary/60 hover:bg-primary/80" :
                               "bg-destructive/60"
                             }`}
-                            data-testid={`slot-${format(day, "yyyy-MM-dd")}-${hour}`}
+                            data-testid={`slot-${getLocalDateString(day, tz)}-${hour}`}
                           >
                           </div>
                         );
@@ -816,12 +821,12 @@ export default function UnitDetail() {
           {selectedAppointment ? (
             <div className="space-y-4 pt-2">
               <div className="p-3 rounded-lg bg-muted/50">
-                <p className="text-sm text-muted-foreground mb-1">Date & Time</p>
+                <p className="text-sm text-muted-foreground mb-1">Date & Time ({timezoneAbbreviation(tz)})</p>
                 <p className="font-semibold">
-                  {format(new Date(selectedAppointment.startTimeUtc), "EEEE, MMM d, yyyy")}
+                  {formatFullDateInTimezone(selectedAppointment.startTimeUtc, tz)}
                 </p>
                 <p className="text-sm">
-                  {format(new Date(selectedAppointment.startTimeUtc), "h:mm a")} - {format(new Date(selectedAppointment.endTimeUtc), "h:mm a")}
+                  {formatTimeInTimezone(selectedAppointment.startTimeUtc, tz)} - {formatTimeInTimezone(selectedAppointment.endTimeUtc, tz)}
                 </p>
               </div>
 
@@ -907,12 +912,12 @@ export default function UnitDetail() {
           <div className="space-y-4 pt-2">
             {bookingSlotStart && bookingSlotEnd && (
               <div className="p-3 rounded-lg bg-muted/50">
-                <p className="text-sm text-muted-foreground mb-1">Time Slot</p>
+                <p className="text-sm text-muted-foreground mb-1">Time Slot ({timezoneAbbreviation(tz)})</p>
                 <p className="font-semibold">
-                  {format(bookingSlotStart, "EEEE, MMM d, yyyy")}
+                  {formatFullDateInTimezone(bookingSlotStart, tz)}
                 </p>
                 <p className="text-sm">
-                  {format(bookingSlotStart, "h:mm a")} - {format(bookingSlotEnd, "h:mm a")}
+                  {formatTimeInTimezone(bookingSlotStart, tz)} - {formatTimeInTimezone(bookingSlotEnd, tz)}
                 </p>
               </div>
             )}

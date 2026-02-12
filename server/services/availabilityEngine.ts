@@ -88,33 +88,49 @@ export class AvailabilityEngine {
 
   async checkPropertyAvailability(tenantId: string, propertyId: string, startTimeUtc: Date, endTimeUtc: Date): Promise<AvailabilityCheckResult> {
     const conflicts: string[] = [];
-
     const existingEntries = await storage.getBookedSlotsForProperty(tenantId, propertyId, startTimeUtc, endTimeUtc);
 
     for (const entry of existingEntries) {
-      if (entry.status === "BOOKED") {
-        conflicts.push(`Booking exists at ${entry.startTimeUtc.toISOString()}`);
-      }
-      if (entry.status === "PMS_BLOCKED") {
-        conflicts.push(`Blocked at ${entry.startTimeUtc.toISOString()}`);
-      }
-      if (entry.status === "SOFT_LOCK" && entry.lockExpiresAt && entry.lockExpiresAt > new Date()) {
-        conflicts.push(`Soft lock active until ${entry.lockExpiresAt.toISOString()}`);
+      if (entry.status === "PMS_BLOCKED" && !entry.agentId) {
+        conflicts.push(`Property blocked at ${entry.startTimeUtc.toISOString()}`);
       }
     }
 
     if (conflicts.length > 0) {
+      return { available: false, conflicts, reason: "Time slot is blocked by PMS" };
+    }
+
+    const agents = await storage.getAgents(tenantId, propertyId);
+
+    if (agents.length === 0) {
+      const hasAnyBooking = existingEntries.some(e => e.status === "BOOKED");
+      if (hasAnyBooking) {
+        return { available: false, conflicts: ["No agents assigned and slot already booked"], reason: "Time slot already booked" };
+      }
+      return { available: true, conflicts: [] };
+    }
+
+    const now = new Date();
+    const busyAgentIds = new Set<string>();
+    for (const entry of existingEntries) {
+      if (entry.status === "BOOKED" && entry.agentId) {
+        busyAgentIds.add(entry.agentId);
+      }
+      if (entry.status === "PMS_BLOCKED" && entry.agentId) {
+        busyAgentIds.add(entry.agentId);
+      }
+    }
+
+    const freeAgents = agents.filter(a => !busyAgentIds.has(a.id));
+    if (freeAgents.length === 0) {
       return {
         available: false,
-        conflicts,
-        reason: "Time slot conflicts with existing bookings or locks",
+        conflicts: [`All ${agents.length} agent(s) booked at this time`],
+        reason: "All agents are booked at this time",
       };
     }
 
-    return {
-      available: true,
-      conflicts: [],
-    };
+    return { available: true, conflicts: [] };
   }
 
   async getAvailabilitySummary(tenantId: string, propertyId: string): Promise<{ availableDays: Array<{ date: string; dayOfWeek: string; slotCount: number }>; totalSlots: number; nextAvailableDate: string | null }> {

@@ -16,7 +16,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ArrowLeft, Calendar, ChevronRight, Home, Users, MapPin, Clock, User, Phone, Mail, MessageSquare, Image, X, Plus, ExternalLink, FileText, Save, Eye, EyeOff } from "lucide-react";
-import { format, addDays, startOfDay, addHours } from "date-fns";
+import { addDays, startOfDay } from "date-fns";
+import { localTimeToUtc, getDayInTimezone, formatTimeInTimezone, formatFullDateInTimezone, formatInTimezone, timezoneAbbreviation, getLocalDateString } from "@/lib/timezone";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import { toast } from "sonner";
 
@@ -324,8 +325,9 @@ export default function PropertyDetail() {
   const hours = Array.from({ length: 10 }, (_, i) => i + 8);
 
   const getSlotUnits = (day: Date, hour: number) => {
-    const slotStart = addHours(startOfDay(day), hour);
-    const slotEnd = addHours(slotStart, 1);
+    const dayInfo = getDayInTimezone(day, property.timezone);
+    const slotStart = localTimeToUtc(dayInfo.year, dayInfo.month, dayInfo.day, hour, 0, property.timezone);
+    const slotEnd = new Date(slotStart.getTime() + 3600000);
 
     const results: Array<{
       unitId: string;
@@ -696,7 +698,7 @@ export default function PropertyDetail() {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <Calendar className="h-5 w-5" />
-                    Building Calendar
+                    Building Calendar ({timezoneAbbreviation(property.timezone)})
                   </CardTitle>
                   <div className="flex gap-4 mt-2 flex-wrap">
                     <div className="flex items-center gap-2 text-sm">
@@ -720,8 +722,8 @@ export default function PropertyDetail() {
                         <div></div>
                         {days.map((day, i) => (
                           <div key={i} className="text-center text-xs text-muted-foreground">
-                            <div className="font-semibold">{format(day, "EEE")}</div>
-                            <div>{format(day, "MMM d")}</div>
+                            <div className="font-semibold">{formatInTimezone(day, property.timezone, { weekday: 'short' })}</div>
+                            <div>{formatInTimezone(day, property.timezone, { month: 'short', day: 'numeric' })}</div>
                           </div>
                         ))}
                       </div>
@@ -733,8 +735,9 @@ export default function PropertyDetail() {
                           </div>
                           {days.map((day, dayIdx) => {
                             const slotUnits = getSlotUnits(day, hour);
-                            const slotStart = addHours(startOfDay(day), hour);
-                            const slotEnd = addHours(slotStart, 1);
+                            const dayInfo = getDayInTimezone(day, property.timezone);
+                            const slotStart = localTimeToUtc(dayInfo.year, dayInfo.month, dayInfo.day, hour, 0, property.timezone);
+                            const slotEnd = new Date(slotStart.getTime() + 3600000);
                             const hasActivity = slotUnits.length > 0;
 
                             if (!hasActivity) {
@@ -742,7 +745,7 @@ export default function PropertyDetail() {
                                 <div
                                   key={dayIdx}
                                   className="h-8 rounded bg-muted/30"
-                                  data-testid={`slot-${format(day, "yyyy-MM-dd")}-${hour}`}
+                                  data-testid={`slot-${getLocalDateString(day, property.timezone)}-${hour}`}
                                 />
                               );
                             }
@@ -768,7 +771,7 @@ export default function PropertyDetail() {
                                   }}
                                   className={`h-8 rounded cursor-pointer transition-all flex items-center justify-center group ${getStatusStyle(entry.status, entry.unitId)} hover:opacity-80`}
                                   title={`Unit ${entry.unitNumber} - ${entry.status}`}
-                                  data-testid={`slot-${format(day, "yyyy-MM-dd")}-${hour}`}
+                                  data-testid={`slot-${getLocalDateString(day, property.timezone)}-${hour}`}
                                 >
                                   <span className="text-[9px] font-bold opacity-70">{entry.unitNumber}</span>
                                 </div>
@@ -779,7 +782,7 @@ export default function PropertyDetail() {
                               <div
                                 key={dayIdx}
                                 className="h-8 rounded flex gap-[1px] overflow-hidden"
-                                data-testid={`slot-${format(day, "yyyy-MM-dd")}-${hour}`}
+                                data-testid={`slot-${getLocalDateString(day, property.timezone)}-${hour}`}
                               >
                                 {slotUnits.map((entry) => (
                                   <div
@@ -830,12 +833,12 @@ export default function PropertyDetail() {
           {selectedAppointment ? (
             <div className="space-y-4 pt-2">
               <div className="p-3 rounded-lg bg-muted/50">
-                <p className="text-sm text-muted-foreground mb-1">Date & Time</p>
+                <p className="text-sm text-muted-foreground mb-1">Date & Time ({timezoneAbbreviation(property.timezone)})</p>
                 <p className="font-semibold">
-                  {format(new Date(selectedAppointment.startTimeUtc), "EEEE, MMM d, yyyy")}
+                  {formatFullDateInTimezone(selectedAppointment.startTimeUtc, property.timezone)}
                 </p>
                 <p className="text-sm">
-                  {format(new Date(selectedAppointment.startTimeUtc), "h:mm a")} - {format(new Date(selectedAppointment.endTimeUtc), "h:mm a")}
+                  {formatTimeInTimezone(selectedAppointment.startTimeUtc, property.timezone)} - {formatTimeInTimezone(selectedAppointment.endTimeUtc, property.timezone)}
                 </p>
               </div>
 
@@ -936,12 +939,12 @@ export default function PropertyDetail() {
           <div className="space-y-4 pt-2">
             {bookingSlotStart && bookingSlotEnd && bookingUnitId && (
               <div className="p-3 rounded-lg bg-muted/50">
-                <p className="text-sm text-muted-foreground mb-1">Time Slot</p>
+                <p className="text-sm text-muted-foreground mb-1">Time Slot ({timezoneAbbreviation(property.timezone)})</p>
                 <p className="font-semibold">
-                  {format(bookingSlotStart, "EEEE, MMM d, yyyy")}
+                  {formatFullDateInTimezone(bookingSlotStart, property.timezone)}
                 </p>
                 <p className="text-sm">
-                  {format(bookingSlotStart, "h:mm a")} - {format(bookingSlotEnd, "h:mm a")}
+                  {formatTimeInTimezone(bookingSlotStart, property.timezone)} - {formatTimeInTimezone(bookingSlotEnd, property.timezone)}
                 </p>
                 <p className="text-sm text-muted-foreground mt-1">
                   Unit {units?.find(u => u.id === bookingUnitId)?.unitNumber || "?"}

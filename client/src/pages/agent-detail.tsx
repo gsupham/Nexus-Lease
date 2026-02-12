@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { ArrowLeft, User, Mail, Phone, Calendar, Clock, Home, Pencil, Save, X, Trash2, Plus } from "lucide-react";
-import { format } from "date-fns";
+import { formatInTimezone, formatTimeInTimezone } from "@/lib/timezone";
 
 const COUNTRY_CODES = [
   { code: "+1", label: "US/CA (+1)" },
@@ -52,6 +52,7 @@ interface Property {
   id: string;
   name: string;
   address: string;
+  timezone: string;
 }
 
 interface Appointment {
@@ -259,6 +260,10 @@ export default function AgentDetailPage() {
     const schedule = parseSchedule(agent?.workSchedule ?? null) || DEFAULT_SCHEDULE;
     setScheduleForm(schedule);
     setScheduleEdit(true);
+  };
+
+  const getPropertyTimezone = (propertyId: string) => {
+    return properties?.find(p => p.id === propertyId)?.timezone || "America/Chicago";
   };
 
   const upcomingAppointments = appointments
@@ -582,9 +587,9 @@ export default function AgentDetailPage() {
                     <div key={appt.id} className="flex items-center justify-between p-3 rounded-lg border hover:border-primary/40 transition-all" data-testid={`appointment-${appt.id}`}>
                       <div className="flex items-center gap-4">
                         <div className="text-center min-w-[50px]">
-                          <p className="text-xs text-muted-foreground">{format(new Date(appt.startTimeUtc), "EEE")}</p>
-                          <p className="text-lg font-bold">{format(new Date(appt.startTimeUtc), "d")}</p>
-                          <p className="text-xs text-muted-foreground">{format(new Date(appt.startTimeUtc), "MMM")}</p>
+                          <p className="text-xs text-muted-foreground">{formatInTimezone(appt.startTimeUtc, getPropertyTimezone(appt.propertyId), { weekday: 'short' })}</p>
+                          <p className="text-lg font-bold">{formatInTimezone(appt.startTimeUtc, getPropertyTimezone(appt.propertyId), { day: 'numeric' })}</p>
+                          <p className="text-xs text-muted-foreground">{formatInTimezone(appt.startTimeUtc, getPropertyTimezone(appt.propertyId), { month: 'short' })}</p>
                         </div>
                         <div className="border-l pl-4">
                           <div className="flex items-center gap-2">
@@ -592,7 +597,7 @@ export default function AgentDetailPage() {
                             <span className="font-medium">{appt.propertyName}</span>
                           </div>
                           <p className="text-sm text-muted-foreground">
-                            {format(new Date(appt.startTimeUtc), "h:mm a")} - {format(new Date(appt.endTimeUtc), "h:mm a")}
+                            {formatTimeInTimezone(appt.startTimeUtc, getPropertyTimezone(appt.propertyId))} - {formatTimeInTimezone(appt.endTimeUtc, getPropertyTimezone(appt.propertyId))}
                           </p>
                           {appt.prospectName && (
                             <div className="flex items-center gap-2 mt-1">
