@@ -125,7 +125,7 @@ export interface IStorage {
   searchPublishedUnits(tenantId: string, filters: { city?: string; state?: string; minBedrooms?: number; maxBedrooms?: number; maxRent?: number; minRent?: number; propertyId?: string }): Promise<Array<Unit & { propertyName: string; propertyAddress: string }>>;
 
   getPortfolioSummary(tenantId: string): Promise<{
-    cities: Array<{ city: string; state: string; propertyCount: number; vacantUnits: number }>;
+    cities: Array<{ city: string; state: string; propertyCount: number; vacantUnits: number; propertyNames: string[] }>;
     totalProperties: number;
     totalUnits: number;
     totalVacant: number;
@@ -865,7 +865,7 @@ export class DbStorage implements IStorage {
   }
 
   async getPortfolioSummary(tenantId: string): Promise<{
-    cities: Array<{ city: string; state: string; propertyCount: number; vacantUnits: number }>;
+    cities: Array<{ city: string; state: string; propertyCount: number; vacantUnits: number; propertyNames: string[] }>;
     totalProperties: number;
     totalUnits: number;
     totalVacant: number;
@@ -873,7 +873,7 @@ export class DbStorage implements IStorage {
     bedroomBreakdown: Record<string, number>;
   }> {
     const properties = await this.getPublishedProperties(tenantId);
-    const cityMap = new Map<string, { city: string; state: string; propertyCount: number; vacantUnits: number }>();
+    const cityMap = new Map<string, { city: string; state: string; propertyCount: number; vacantUnits: number; propertyNames: string[] }>();
     let totalUnits = 0;
     let totalVacant = 0;
     let minRent = Infinity;
@@ -888,10 +888,11 @@ export class DbStorage implements IStorage {
       const cityKey = `${cityPart}|${statePart}`;
 
       if (!cityMap.has(cityKey)) {
-        cityMap.set(cityKey, { city: cityPart, state: statePart, propertyCount: 0, vacantUnits: 0 });
+        cityMap.set(cityKey, { city: cityPart, state: statePart, propertyCount: 0, vacantUnits: 0, propertyNames: [] });
       }
       const cityEntry = cityMap.get(cityKey)!;
       cityEntry.propertyCount++;
+      cityEntry.propertyNames.push(property.name);
 
       const units = await this.getPublishedUnitsForProperty(property.id);
       totalUnits += units.length;

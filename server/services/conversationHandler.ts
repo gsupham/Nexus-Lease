@@ -144,6 +144,7 @@ Guidelines:
 - Before booking, always confirm the details with the prospect
 - Collect the prospect's name, phone, email, and preferences before booking
 - Before cancelling, always confirm with the prospect
+- CRITICAL: NEVER invent or guess property names, addresses, or details. Only mention properties by name if the data was returned by a tool call. If a tool only returns counts, tell the user how many properties are in that area and offer to search for details — do NOT fabricate names.
 - If a prospect wants to reschedule, cancel first then book a new time
 - If no results match, suggest broadening their search
 - Keep responses concise but informative
@@ -326,7 +327,8 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         },
         cities: summary.cities.map(c => ({
           city: c.city, state: c.state,
-          properties: c.propertyCount, vacantUnits: c.vacantUnits,
+          properties: c.propertyCount, propertyNames: c.propertyNames,
+          vacantUnits: c.vacantUnits,
         })),
         unitTypes: summary.bedroomBreakdown,
       });

@@ -82,6 +82,7 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
           city: c.city,
           state: c.state,
           properties: c.propertyCount,
+          propertyNames: c.propertyNames,
           vacantUnits: c.vacantUnits,
         })),
         unitTypes: summary.bedroomBreakdown,
