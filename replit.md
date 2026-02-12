@@ -23,7 +23,8 @@ Nexus-Lease is an AI-driven scheduling data bus for multi-family real estate, de
 - **Role Security**: Admin role removed from agent creation dialog (only Agent/Manager). Admin available in edit form for existing agents.
 - **Schedule Fix**: workSchedule JSONB now typed as native object (not string). `parseSchedule()` helper handles both formats for backward compatibility.
 - **Timezone-Aware Availability**: `generateTourSlots()` and `findAvailableAgent()` now interpret agent schedule hours in the property's timezone (e.g. America/Denver) and convert to UTC. Uses built-in `Intl.DateTimeFormat` — no external library needed. Helper functions: `localTimeToUtc()`, `getDayInTimezone()`.
-- **Direct Booking (No Soft Locks)**: Booking endpoints (`book-tour` public page, chatbot `bookTour`, manual booking) now skip soft locks. They create `availability_cache` entries with status `BOOKED` directly via `createDirectBooking()`. Lead conversations created in `CONFIRMING` state. Soft lock infrastructure remains in codebase but is unused by booking flows.
+- **Direct Booking (No Soft Locks)**: Booking endpoints (`book-tour` public page, chatbot `bookTour`, manual booking) now skip soft locks. They create `availability_cache` entries with status `BOOKED` directly via `createDirectBooking()`. Lead conversations created in `CONFIRMING` state. Soft lock enum values kept in schema for backward compatibility with existing records.
+- **Codebase Cleanup (Feb 12)**: Removed dead soft lock code (endpoints, cleanup job, storage methods, frontend UI). Split `routes.ts` (723 → 67 lines) into 6 focused modules: `propertyRoutes`, `agentRoutes`, `calendarRoutes`, `availabilityRoutes`, `leadRoutes`, `adminRoutes`. Added inline documentation to key services. Fixed duplicate route handler and cancel tour source bug.
 
 ## User Preferences
 Preferred communication style: Simple, everyday language.
