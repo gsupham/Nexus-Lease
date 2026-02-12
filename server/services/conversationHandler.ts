@@ -164,6 +164,8 @@ export const DEFAULT_TOOL_DESCRIPTIONS: Record<string, string> = {
   cancelTour: "Cancel an existing tour booking. Requires the prospectId from a previous lookupBooking result. Only call when the prospect has explicitly confirmed they want to cancel.",
 };
 
+// Constructs the OpenAI function calling tool definitions. Tool descriptions can be
+// customized per-tenant via tenantSettings.aiToolDescriptions overrides.
 export function buildTools(tenantSettings: TenantSettings): OpenAI.Chat.Completions.ChatCompletionTool[] {
   const desc = (name: string) =>
     tenantSettings.aiToolDescriptions?.[name] || DEFAULT_TOOL_DESCRIPTIONS[name] || "";
@@ -301,6 +303,8 @@ function buildSystemPrompt(
   return `${basePrompt}${contactLine}${channelGuidance}\n\nToday's date: ${currentDate}`;
 }
 
+// Unified handler version of executeToolCall. Duplicated from chatToolsService.ts —
+// chat migration to this unified handler is planned, at which point the duplication is removed.
 async function executeToolCall(name: string, args: Record<string, unknown>, tenantId: string): Promise<string> {
   const task = getTaskForTool(name);
   if (task) {
@@ -575,7 +579,7 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         const twoWeeksOut = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
         const slots = await storage.getBookedSlotsForProperty(tenantId, conversation.activePropertyId, now, twoWeeksOut);
         for (const slot of slots) {
-          if (slot.status === "BOOKED" && slot.source === `NEGOTIATION:${prospectId}`) {
+          if (slot.status === "BOOKED" && (slot.source === `BOOKING:${prospectId}` || slot.source === `NEGOTIATION:${prospectId}`)) {
             await bookingService.cancelBooking(slot.id);
           }
         }
@@ -702,6 +706,9 @@ async function processWithAI(
   return result;
 }
 
+// Main entry point: lookup/create lead conversation → log inbound message → check for
+// prospect-keyword escalation → run AI (with tool calling loop) → check AI response
+// for escalation phrases → log outbound message → return response for channel adapter.
 export async function handleInboundMessage(message: InboundMessage): Promise<OutboundMessage> {
   const tenantId = message.tenantId || DEFAULT_TENANT_ID;
 

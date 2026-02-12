@@ -153,7 +153,7 @@ export default function AgentDetailPage() {
   const { data: appointments } = useQuery<Appointment[]>({
     queryKey: ["appointments", "agent", id],
     queryFn: async () => {
-      const res = await fetch(`/api/appointments?agentId=${id}&status=SOFT_LOCK,BOOKED`);
+      const res = await fetch(`/api/appointments?agentId=${id}&status=BOOKED`);
       if (!res.ok) throw new Error("Failed to fetch appointments");
       return res.json();
     },

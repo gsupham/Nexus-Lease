@@ -27,16 +27,6 @@ export default function Dashboard() {
     },
   });
 
-  const { data: softLocks } = useQuery({
-    queryKey: ["softLocks"],
-    queryFn: async () => {
-      const res = await fetch("/api/soft-locks");
-      if (!res.ok) throw new Error("Failed to fetch soft locks");
-      return res.json();
-    },
-    refetchInterval: 5000,
-  });
-
   const seedMutation = useMutation({
     mutationFn: async () => {
       const res = await fetch("/api/seed", { method: "POST" });
@@ -56,7 +46,6 @@ export default function Dashboard() {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["softLocks"] });
       toast.success("Inbound lead simulated");
     },
   });
@@ -144,7 +133,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
         <Card className="border-primary/20">
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
@@ -173,19 +162,6 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border-chart-3/20">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground mb-1">Active Soft Locks</p>
-                <p className="text-3xl font-bold" data-testid="text-active-soft-locks">
-                  {softLocks?.length || 0}
-                </p>
-              </div>
-              <Zap className="h-10 w-10 text-chart-3 opacity-50" />
-            </div>
-          </CardContent>
-        </Card>
       </div>
 
       <div className="mb-6 flex items-center justify-between">

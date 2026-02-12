@@ -66,6 +66,8 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
     }
   }
 
+  // Each case maps to an AI tool that GPT-4o can invoke via function calling.
+  // Permission checks run first via the AI task registry above.
   switch (name) {
     case "getPortfolioSummary": {
       const summary = await storage.getPortfolioSummary(tenantId);
@@ -431,11 +433,13 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         return JSON.stringify({ error: "Booking not found." });
       }
 
+      // SOFT_LOCKED included for backward compatibility with bookings made before direct booking migration
       const activeStates = ["SOFT_LOCKED", "CONFIRMED_PENDING_PMS", "CONFIRMING", "SYNCED"];
       if (!activeStates.includes(conversation.currentState)) {
         return JSON.stringify({ error: `This booking is in state '${conversation.currentState}' and cannot be cancelled.` });
       }
 
+      // Legacy: clean up any soft locks from pre-direct-booking flows
       const softLocks = await storage.getSoftLocksByProspectId(prospectId);
       for (const lock of softLocks) {
         await availabilityEngine.breakSoftLock(lock.id);
@@ -446,7 +450,7 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         const twoWeeksOut = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
         const slots = await storage.getBookedSlotsForProperty(tenantId, conversation.activePropertyId, now, twoWeeksOut);
         for (const slot of slots) {
-          if (slot.status === "BOOKED" && slot.source === `NEGOTIATION:${prospectId}`) {
+          if (slot.status === "BOOKED" && (slot.source === `BOOKING:${prospectId}` || slot.source === `NEGOTIATION:${prospectId}`)) {
             await bookingService.cancelBooking(slot.id);
           }
         }
@@ -493,6 +497,8 @@ export interface ChatResult {
   prospectId?: string;
 }
 
+// Multi-turn conversation loop: sends user message to GPT-4o, executes any tool calls,
+// then re-prompts until GPT produces a final text response (up to MAX_ITERATIONS rounds).
 export async function processChatMessage(
   sessionId: string,
   userMessage: string,

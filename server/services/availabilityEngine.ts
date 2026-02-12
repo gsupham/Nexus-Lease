@@ -52,6 +52,9 @@ export interface DirectBookingResult {
   reason?: string;
 }
 
+// Round-trip conversion: create a UTC ref date, format it in the target timezone to
+// find the UTC↔local offset, then subtract that offset. This automatically handles
+// DST transitions because toLocaleString() reflects the timezone rules for that date.
 function localTimeToUtc(year: number, month: number, day: number, hour: number, minute: number, timezone: string): Date {
   const utcRef = new Date(Date.UTC(year, month, day, hour, minute, 0, 0));
   const tzStr = utcRef.toLocaleString('en-US', { timeZone: timezone });
@@ -60,6 +63,8 @@ function localTimeToUtc(year: number, month: number, day: number, hour: number, 
   return new Date(utcRef.getTime() - offset);
 }
 
+// Extracts the local calendar day in the property's timezone. A UTC date near midnight
+// may be a different day locally (e.g. 2026-02-11T01:00Z is still Feb 10 in Denver).
 function getDayInTimezone(utcDate: Date, timezone: string): { year: number; month: number; day: number; dayOfWeek: number } {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: timezone,
@@ -233,6 +238,7 @@ export class AvailabilityEngine {
     const blockedSlots = await storage.getBookedSlotsForProperty(tenantId, propertyId, now, endDate);
     console.log(`[AVAILABILITY] Found ${blockedSlots.length} blocked slots (booked/locked/pms-blocked)`);
 
+    // Returns true if the agent has any overlapping booking/block in the time range.
     const isAgentBlocked = (agentId: string | undefined, start: Date, end: Date): boolean => {
       return blockedSlots.some(slot => {
         if (slot.status === "SOFT_LOCK" && slot.lockExpiresAt && slot.lockExpiresAt <= now) return false;
@@ -246,6 +252,8 @@ export class AvailabilityEngine {
     const allSlots: GeneratedTourSlot[] = [];
     const seenKeys = new Set<string>();
 
+    // Iterate each agent's schedule × each of the next 14 days: convert schedule hours
+    // from property-local time to UTC, then emit slots that pass lead-time and conflict checks.
     for (const { agentId, agentName, schedule } of schedules) {
       for (let dayOffset = 0; dayOffset < DAYS_AHEAD; dayOffset++) {
         const dayUtc = new Date(now.getTime() + dayOffset * 24 * 60 * 60 * 1000);
@@ -301,6 +309,8 @@ export class AvailabilityEngine {
     return uniqueTimeSlots;
   }
 
+  // Finds the first agent whose work schedule covers the requested time window
+  // and has no conflicting bookings. Returns null if no agent is available.
   async findAvailableAgent(tenantId: string, propertyId: string, startTimeUtc: Date, endTimeUtc: Date): Promise<{ agentId: string; agentName: string } | null> {
     const agents = await storage.getAgents(tenantId, propertyId);
     if (agents.length === 0) return null;
@@ -341,6 +351,8 @@ export class AvailabilityEngine {
     return null;
   }
 
+  // Checks availability → finds an agent → creates a BOOKED entry in one step.
+  // No soft lock — this is an immediate confirmation. Agent is auto-assigned (first available).
   async createDirectBooking(
     tenantId: string,
     prospectId: string,
@@ -378,32 +390,13 @@ export class AvailabilityEngine {
     };
   }
 
-  async expireSoftLocks() {
-    const expiredLocks = await storage.getExpiredSoftLocks();
-    for (const lock of expiredLocks) {
-      await storage.updateAvailabilityEntryStatus(lock.slotId, "AVAILABLE");
-      await storage.deleteSoftLock(lock.id);
-    }
-    if (expiredLocks.length > 0) {
-      console.log(`Cleaned up ${expiredLocks.length} expired soft locks`);
-    }
-  }
-
+  // Stub retained for backward compatibility — called by cancelTour in
+  // chatToolsService and conversationHandler. No-ops since soft locks are no
+  // longer created; it just deletes the availability entry if one exists.
   async breakSoftLock(lockId: string): Promise<boolean> {
     try {
-      const lock = await storage.getSoftLockById(lockId);
-      if (lock) {
-        await storage.deleteSoftLock(lockId);
-        await storage.deleteAvailabilityEntry(lock.slotId);
-        return true;
-      }
-
-      const availDeleted = await storage.deleteAvailabilityEntry(lockId);
-      if (availDeleted) {
-        return true;
-      }
-
-      return false;
+      const deleted = await storage.deleteAvailabilityEntry(lockId);
+      return !!deleted;
     } catch (error) {
       console.error(`Failed to break soft lock ${lockId}:`, error);
       return false;

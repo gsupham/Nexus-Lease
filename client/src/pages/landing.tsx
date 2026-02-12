@@ -174,7 +174,7 @@ export default function LandingPage() {
                 </div>
                 <h3 className="text-lg font-semibold text-gray-900 mb-2">No Double-Bookings</h3>
                 <p className="text-gray-600">
-                  Real-time availability tracking with intelligent soft locks prevents scheduling
+                  Real-time availability tracking prevents scheduling
                   conflicts — even when multiple prospects are booking simultaneously.
                 </p>
               </CardContent>

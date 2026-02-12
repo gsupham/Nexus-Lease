@@ -15,7 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ArrowLeft, Calendar, ChevronRight, Home, Users, MapPin, Clock, User, Phone, Mail, MessageSquare, Image, X, Plus, ExternalLink, FileText, Save, Lock, Unlock, Eye, EyeOff } from "lucide-react";
+import { ArrowLeft, Calendar, ChevronRight, Home, Users, MapPin, Clock, User, Phone, Mail, MessageSquare, Image, X, Plus, ExternalLink, FileText, Save, Eye, EyeOff } from "lucide-react";
 import { format, addDays, startOfDay, addHours } from "date-fns";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import { toast } from "sonner";
@@ -62,7 +62,6 @@ interface Appointment {
   agentId: string | null;
   agentName: string | null;
   conversationState: string | null;
-  softLockExpiresAt: string | null;
 }
 
 interface AvailabilityEntry {
@@ -70,19 +69,8 @@ interface AvailabilityEntry {
   unitId: string;
   startTimeUtc: string;
   endTimeUtc: string;
-  status: "AVAILABLE" | "SOFT_LOCK" | "BOOKED" | "PMS_BLOCKED";
+  status: "AVAILABLE" | "BOOKED" | "PMS_BLOCKED";
   source: string;
-  lockExpiresAt: string | null;
-}
-
-interface ActiveNegotiation {
-  id: string;
-  slotId: string;
-  prospectId: string;
-  unitId: string;
-  startTimeUtc: string;
-  expiresAtUtc: string;
-  status: string;
 }
 
 const UNIT_COLORS = [
@@ -98,50 +86,6 @@ const UNIT_COLORS = [
   { bg: "bg-pink-500", bgLight: "bg-pink-500/20", bgMed: "bg-pink-500/40", bgStrong: "bg-pink-500/60", text: "text-pink-700", dot: "bg-pink-500", border: "border-pink-300", hex: "#ec4899" },
 ];
 
-function useCountdown(targetTimestamp: string | null) {
-  const [remaining, setRemaining] = useState({ minutes: 0, seconds: 0, expired: true });
-
-  useEffect(() => {
-    if (!targetTimestamp) {
-      setRemaining({ minutes: 0, seconds: 0, expired: true });
-      return;
-    }
-
-    const targetTime = new Date(targetTimestamp).getTime();
-
-    const update = () => {
-      const now = Date.now();
-      const diff = targetTime - now;
-      if (diff <= 0) {
-        setRemaining({ minutes: 0, seconds: 0, expired: true });
-      } else {
-        setRemaining({
-          minutes: Math.floor(diff / 60000),
-          seconds: Math.floor((diff % 60000) / 1000),
-          expired: false,
-        });
-      }
-    };
-
-    update();
-    const interval = setInterval(update, 1000);
-    return () => clearInterval(interval);
-  }, [targetTimestamp]);
-
-  return remaining;
-}
-
-function CountdownBadge({ expiresAt }: { expiresAt: string }) {
-  const { minutes, seconds, expired } = useCountdown(expiresAt);
-  if (expired) return null;
-  return (
-    <Badge variant="outline" className="font-mono text-xs">
-      <Clock className="h-3 w-3 mr-1" />
-      {minutes}:{seconds.toString().padStart(2, "0")}
-    </Badge>
-  );
-}
-
 export default function PropertyDetail() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
@@ -151,8 +95,6 @@ export default function PropertyDetail() {
   const [selectedDate] = useState(new Date());
   const [appointmentDialogOpen, setAppointmentDialogOpen] = useState(false);
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
-  const [selectedSoftLockId, setSelectedSoftLockId] = useState<string | null>(null);
-  const [selectedProspectId, setSelectedProspectId] = useState<string | null>(null);
   const [bookingDialogOpen, setBookingDialogOpen] = useState(false);
   const [bookingUnitId, setBookingUnitId] = useState<string | null>(null);
   const [bookingSlotStart, setBookingSlotStart] = useState<Date | null>(null);
@@ -192,7 +134,6 @@ export default function PropertyDetail() {
 
   const { data: calendarData, refetch: refetchCalendar } = useQuery<{
     availability: AvailabilityEntry[];
-    negotiations: ActiveNegotiation[];
   }>({
     queryKey: ["propertyCalendar", id, selectedDate.toISOString()],
     queryFn: async () => {
@@ -209,7 +150,7 @@ export default function PropertyDetail() {
   const { data: appointments } = useQuery<Appointment[]>({
     queryKey: ["appointments", "property", id],
     queryFn: async () => {
-      const res = await fetch(`/api/appointments?propertyId=${id}&status=SOFT_LOCK,BOOKED`);
+      const res = await fetch(`/api/appointments?propertyId=${id}&status=BOOKED`);
       if (!res.ok) throw new Error("Failed to fetch appointments");
       return res.json();
     },
@@ -284,22 +225,8 @@ export default function PropertyDetail() {
     },
   });
 
-  const breakLockMutation = useMutation({
-    mutationFn: async (lockId: string) => {
-      const res = await fetch(`/api/availability/soft-lock/${lockId}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to break lock");
-      return res.json();
-    },
-    onSuccess: () => {
-      refetchCalendar();
-      queryClient.invalidateQueries({ queryKey: ["softLocks"] });
-      queryClient.invalidateQueries({ queryKey: ["appointments", "property", id] });
-      toast.success("Soft lock broken successfully");
-    },
-  });
-
   const createManualBookingMutation = useMutation({
-    mutationFn: async (data: { unitId: string; startTimeUtc: string; endTimeUtc: string; prospectName: string; prospectPhone: string; prospectEmail?: string }): Promise<{ success: boolean; prospectId: string; softLockId: string; expiresAt: string }> => {
+    mutationFn: async (data: { unitId: string; startTimeUtc: string; endTimeUtc: string; prospectName: string; prospectPhone: string; prospectEmail?: string }): Promise<{ success: boolean; prospectId: string; bookingId: string; agentName?: string }> => {
       const res = await fetch("/api/availability/manual-book", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -314,7 +241,6 @@ export default function PropertyDetail() {
     onSuccess: () => {
       refetchCalendar();
       queryClient.invalidateQueries({ queryKey: ["appointments", "property", id] });
-      queryClient.invalidateQueries({ queryKey: ["softLocks"] });
       setBookingDialogOpen(false);
       setProspectName("");
       setProspectPhone("");
@@ -323,28 +249,6 @@ export default function PropertyDetail() {
     },
     onError: (error: Error) => {
       toast.error(error.message);
-    },
-  });
-
-  const confirmBookingMutation = useMutation({
-    mutationFn: async (data: { softLockId: string; prospectId: string; prospectName?: string; prospectPhone?: string }) => {
-      const res = await fetch("/api/availability/confirm", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.error || "Failed to confirm booking");
-      }
-      return res.json();
-    },
-    onSuccess: () => {
-      refetchCalendar();
-      queryClient.invalidateQueries({ queryKey: ["appointments", "property", id] });
-      queryClient.invalidateQueries({ queryKey: ["softLocks"] });
-      setAppointmentDialogOpen(false);
-      toast.success("Booking confirmed!");
     },
   });
 
@@ -426,37 +330,14 @@ export default function PropertyDetail() {
     const results: Array<{
       unitId: string;
       unitNumber: string;
-      status: "AVAILABLE" | "SOFT_LOCK" | "BOOKED" | "PMS_BLOCKED";
+      status: "AVAILABLE" | "BOOKED" | "PMS_BLOCKED";
       slotId: string | null;
-      lockId: string | null;
-      expiresAt: string | null;
-      prospectId: string | null;
     }> = [];
 
     if (!units || !calendarData) return results;
 
     for (const unit of units) {
       if (!visibleUnits.has(unit.id)) continue;
-
-      const negotiation = calendarData.negotiations?.find(n => {
-        if (n.unitId !== unit.id) return false;
-        const nStart = new Date(n.startTimeUtc);
-        const nEnd = addHours(nStart, 1);
-        return slotStart < nEnd && slotEnd > nStart && new Date(n.expiresAtUtc) > new Date();
-      });
-
-      if (negotiation) {
-        results.push({
-          unitId: unit.id,
-          unitNumber: unit.unitNumber,
-          status: "SOFT_LOCK",
-          slotId: negotiation.slotId,
-          lockId: negotiation.id,
-          expiresAt: negotiation.expiresAtUtc,
-          prospectId: negotiation.prospectId,
-        });
-        continue;
-      }
 
       const availability = calendarData.availability?.find(a => {
         if (a.unitId !== unit.id) return false;
@@ -466,27 +347,12 @@ export default function PropertyDetail() {
       });
 
       if (availability) {
-        if (availability.status === "SOFT_LOCK") {
-          results.push({
-            unitId: unit.id,
-            unitNumber: unit.unitNumber,
-            status: "SOFT_LOCK",
-            slotId: availability.id,
-            lockId: availability.id,
-            expiresAt: availability.lockExpiresAt,
-            prospectId: null,
-          });
-        } else {
-          results.push({
-            unitId: unit.id,
-            unitNumber: unit.unitNumber,
-            status: availability.status,
-            slotId: availability.id,
-            lockId: null,
-            expiresAt: null,
-            prospectId: null,
-          });
-        }
+        results.push({
+          unitId: unit.id,
+          unitNumber: unit.unitNumber,
+          status: availability.status,
+          slotId: availability.id,
+        });
       }
     }
 
@@ -498,16 +364,11 @@ export default function PropertyDetail() {
     if (!color) return "bg-muted";
     switch (status) {
       case "AVAILABLE": return color.bgLight;
-      case "SOFT_LOCK": return color.bgMed;
       case "BOOKED": return color.bgStrong;
       case "PMS_BLOCKED": return "bg-destructive/60";
       default: return "bg-muted";
     }
   };
-
-  const activeNegotiations = calendarData?.negotiations?.filter(n => {
-    return visibleUnits.has(n.unitId) && new Date(n.expiresAtUtc) > new Date();
-  }) || [];
 
   return (
     <div className="p-8">
@@ -843,10 +704,6 @@ export default function PropertyDetail() {
                       <span className="text-muted-foreground">Available</span>
                     </div>
                     <div className="flex items-center gap-2 text-sm">
-                      <div className="h-3 w-8 rounded opacity-40 bg-foreground" style={{ backgroundImage: "repeating-linear-gradient(45deg, transparent, transparent 2px, rgba(0,0,0,0.2) 2px, rgba(0,0,0,0.2) 4px)" }}></div>
-                      <span className="text-muted-foreground">Soft Lock</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-sm">
                       <div className="h-3 w-8 rounded opacity-60 bg-foreground"></div>
                       <span className="text-muted-foreground">Booked</span>
                     </div>
@@ -904,17 +761,12 @@ export default function PropertyDetail() {
                                       setProspectPhone("");
                                       setProspectEmail("");
                                       setBookingDialogOpen(true);
-                                    } else if ((entry.status === "BOOKED" || entry.status === "SOFT_LOCK") && entry.slotId) {
+                                    } else if (entry.status === "BOOKED" && entry.slotId) {
                                       setSelectedSlotId(entry.slotId);
-                                      setSelectedSoftLockId(entry.lockId);
-                                      setSelectedProspectId(entry.prospectId);
                                       setAppointmentDialogOpen(true);
                                     }
                                   }}
                                   className={`h-8 rounded cursor-pointer transition-all flex items-center justify-center group ${getStatusStyle(entry.status, entry.unitId)} hover:opacity-80`}
-                                  style={entry.status === "SOFT_LOCK" ? {
-                                    backgroundImage: "repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(0,0,0,0.15) 3px, rgba(0,0,0,0.15) 6px)"
-                                  } : {}}
                                   title={`Unit ${entry.unitNumber} - ${entry.status}`}
                                   data-testid={`slot-${format(day, "yyyy-MM-dd")}-${hour}`}
                                 >
@@ -941,17 +793,12 @@ export default function PropertyDetail() {
                                         setProspectPhone("");
                                         setProspectEmail("");
                                         setBookingDialogOpen(true);
-                                      } else if ((entry.status === "BOOKED" || entry.status === "SOFT_LOCK") && entry.slotId) {
+                                      } else if (entry.status === "BOOKED" && entry.slotId) {
                                         setSelectedSlotId(entry.slotId);
-                                        setSelectedSoftLockId(entry.lockId);
-                                        setSelectedProspectId(entry.prospectId);
                                         setAppointmentDialogOpen(true);
                                       }
                                     }}
                                     className={`flex-1 cursor-pointer transition-all flex items-center justify-center group ${getStatusStyle(entry.status, entry.unitId)} hover:opacity-80`}
-                                    style={entry.status === "SOFT_LOCK" ? {
-                                      backgroundImage: "repeating-linear-gradient(45deg, transparent, transparent 2px, rgba(0,0,0,0.15) 2px, rgba(0,0,0,0.15) 4px)"
-                                    } : {}}
                                     title={`Unit ${entry.unitNumber} - ${entry.status}`}
                                   >
                                     <span className="text-[8px] font-bold opacity-70 truncate px-[1px]">{entry.unitNumber}</span>
@@ -967,54 +814,6 @@ export default function PropertyDetail() {
                 </CardContent>
               </Card>
 
-              {activeNegotiations.length > 0 && (
-                <Card className="mt-6">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Lock className="h-5 w-5" />
-                      Active Soft Locks
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-2">
-                      {activeNegotiations.map((nego) => {
-                        const unit = units?.find(u => u.id === nego.unitId);
-                        const color = unitColorMap[nego.unitId];
-                        return (
-                          <div
-                            key={nego.id}
-                            className="flex items-center justify-between p-3 rounded-lg border border-accent/50 bg-accent/10"
-                            data-testid={`negotiation-${nego.id}`}
-                          >
-                            <div className="flex items-center gap-3">
-                              <div className={`h-3 w-3 rounded-full shrink-0 ${color?.dot || "bg-muted"}`} />
-                              <div>
-                                <p className="font-medium">Unit {unit?.unitNumber || "?"} — {nego.prospectId}</p>
-                                <p className="text-sm text-muted-foreground">
-                                  {format(new Date(nego.startTimeUtc), "MMM d, yyyy h:mm a")}
-                                </p>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-3">
-                              <CountdownBadge expiresAt={nego.expiresAtUtc} />
-                              <Button
-                                variant="destructive"
-                                size="sm"
-                                onClick={() => breakLockMutation.mutate(nego.id)}
-                                disabled={breakLockMutation.isPending}
-                                data-testid={`button-break-lock-${nego.id}`}
-                              >
-                                <Unlock className="h-4 w-4 mr-1" />
-                                Break Lock
-                              </Button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
             </div>
           </div>
         </TabsContent>
@@ -1046,9 +845,7 @@ export default function PropertyDetail() {
               </div>
 
               <div className="flex items-center gap-2">
-                <Badge variant={selectedAppointment.status === "BOOKED" ? "default" : "secondary"}>
-                  {selectedAppointment.status === "BOOKED" ? "Confirmed" : "Negotiating"}
-                </Badge>
+                <Badge variant="default">Confirmed</Badge>
                 {selectedAppointment.conversationState && (
                   <Badge variant="outline">{selectedAppointment.conversationState}</Badge>
                 )}
@@ -1094,15 +891,6 @@ export default function PropertyDetail() {
                   )}
                 </div>
 
-                {selectedAppointment.status === "SOFT_LOCK" && selectedAppointment.softLockExpiresAt && (
-                  <div className="p-3 rounded-lg bg-accent/10 border border-accent/30">
-                    <p className="text-sm text-muted-foreground mb-1">Lock Expires</p>
-                    <div className="flex items-center gap-2">
-                      <Clock className="h-4 w-4 text-accent" />
-                      <CountdownBadge expiresAt={selectedAppointment.softLockExpiresAt} />
-                    </div>
-                  </div>
-                )}
               </div>
 
               {selectedAppointment.prospectId && (
@@ -1127,37 +915,6 @@ export default function PropertyDetail() {
                 </Link>
               </div>
 
-              {selectedAppointment.status === "SOFT_LOCK" && selectedSoftLockId && selectedProspectId && (
-                <div className="pt-2 border-t flex gap-2">
-                  <Button
-                    className="flex-1"
-                    onClick={() => {
-                      confirmBookingMutation.mutate({
-                        softLockId: selectedSoftLockId,
-                        prospectId: selectedProspectId,
-                        prospectName: selectedAppointment.prospectName || undefined,
-                        prospectPhone: selectedAppointment.prospectPhone || undefined,
-                      });
-                    }}
-                    disabled={confirmBookingMutation.isPending}
-                    data-testid="button-confirm-booking"
-                  >
-                    {confirmBookingMutation.isPending ? "Confirming..." : "Confirm Booking"}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      breakLockMutation.mutate(selectedSoftLockId);
-                      setAppointmentDialogOpen(false);
-                    }}
-                    disabled={breakLockMutation.isPending}
-                    data-testid="button-release-lock"
-                  >
-                    <Unlock className="mr-2 h-4 w-4" />
-                    Release
-                  </Button>
-                </div>
-              )}
             </div>
           ) : (
             <div className="py-8 text-center text-muted-foreground">

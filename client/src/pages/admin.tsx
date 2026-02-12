@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useState, useEffect } from "react";
-import { Activity, Database, CheckCircle, AlertTriangle, XCircle, Clock, TrendingUp, Users, Lock, Calendar, Palette, ExternalLink, Bot, Search, Info, CalendarCheck, BookOpen, Settings, Globe, Save, Building2, Mail, Phone, RotateCcw, MessageSquare, ChevronDown, ChevronRight } from "lucide-react";
+import { Activity, Database, CheckCircle, AlertTriangle, XCircle, Clock, TrendingUp, Users, Calendar, Palette, ExternalLink, Bot, Search, Info, CalendarCheck, BookOpen, Settings, Globe, Save, Building2, Mail, Phone, RotateCcw, MessageSquare, ChevronDown, ChevronRight } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
 
@@ -20,19 +20,12 @@ interface HealthStatus {
 }
 
 interface SystemMetrics {
-  softLocks: {
-    activeLocks: number;
-    expiredLocksLast24h: number;
-    totalLocksLast24h: number;
-    conversionRate: number;
-  };
   bookings: {
     totalLeads: number;
     leadsByState: Record<string, number>;
     conversionFunnel: {
       inquiry: number;
       offering: number;
-      softLocked: number;
       confirming: number;
       synced: number;
     };
@@ -48,7 +41,6 @@ interface SystemMetrics {
     available: number;
     booked: number;
     pmsBlocked: number;
-    softLocked: number;
   };
 }
 
@@ -89,7 +81,6 @@ interface TenantSettingsData {
   replyToEmail: string;
   websiteUrl: string;
   timezone: string;
-  softLockDurationMinutes: number;
   tourReminderHours: number;
   tourLeadTimeHours: number;
   leasingOfficePhone: string;
@@ -551,20 +542,6 @@ export default function AdminPage() {
                 <CardContent>
                   <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                     <div>
-                      <label className="text-sm font-medium text-muted-foreground" htmlFor="softLockDurationMinutes">Soft Lock Duration (minutes)</label>
-                      <input
-                        id="softLockDurationMinutes"
-                        type="number"
-                        min={1}
-                        max={60}
-                        value={settingsForm.softLockDurationMinutes}
-                        onChange={e => updateField("softLockDurationMinutes", parseInt(e.target.value) || 10)}
-                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                        data-testid="input-soft-lock-duration"
-                      />
-                      <p className="text-xs text-muted-foreground mt-1">How long a time slot is held during booking</p>
-                    </div>
-                    <div>
                       <label className="text-sm font-medium text-muted-foreground" htmlFor="tourReminderHours">Tour Reminder (hours before)</label>
                       <input
                         id="tourReminderHours"
@@ -656,43 +633,6 @@ export default function AdminPage() {
 
         <TabsContent value="admin" className="space-y-6">
           <div className="grid gap-6 md:grid-cols-2">
-            <Card data-testid="card-softlocks">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Lock className="h-5 w-5" />
-                  Soft Lock Metrics
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Active Locks</p>
-                    <p className="text-2xl font-bold" data-testid="text-active-locks">
-                      {metrics?.softLocks.activeLocks || 0}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">Total (24h)</p>
-                    <p className="text-2xl font-bold" data-testid="text-total-locks">
-                      {metrics?.softLocks.totalLocksLast24h || 0}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">Expired (24h)</p>
-                    <p className="text-2xl font-bold text-orange-500" data-testid="text-expired-locks">
-                      {metrics?.softLocks.expiredLocksLast24h || 0}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">Conversion Rate</p>
-                    <p className="text-2xl font-bold text-green-500" data-testid="text-lock-conversion">
-                      {metrics?.softLocks.conversionRate || 0}%
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
             <Card data-testid="card-funnel">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -705,7 +645,6 @@ export default function AdminPage() {
                   {[
                     { label: "Inquiry", value: metrics?.bookings.conversionFunnel.inquiry || 0, color: "bg-blue-500" },
                     { label: "Offering", value: metrics?.bookings.conversionFunnel.offering || 0, color: "bg-indigo-500" },
-                    { label: "Soft Locked", value: metrics?.bookings.conversionFunnel.softLocked || 0, color: "bg-purple-500" },
                     { label: "Confirming", value: metrics?.bookings.conversionFunnel.confirming || 0, color: "bg-orange-500" },
                     { label: "Synced", value: metrics?.bookings.conversionFunnel.synced || 0, color: "bg-green-500" },
                   ].map(stage => (
@@ -738,18 +677,12 @@ export default function AdminPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-4 gap-4 text-center">
+              <div className="grid grid-cols-3 gap-4 text-center">
                 <div>
                   <p className="text-3xl font-bold text-green-500" data-testid="text-slots-available">
                     {metrics?.slots.available || 0}
                   </p>
                   <p className="text-sm text-muted-foreground">Available</p>
-                </div>
-                <div>
-                  <p className="text-3xl font-bold text-purple-500" data-testid="text-slots-softlocked">
-                    {metrics?.slots.softLocked || 0}
-                  </p>
-                  <p className="text-sm text-muted-foreground">Soft Locked</p>
                 </div>
                 <div>
                   <p className="text-3xl font-bold text-blue-500" data-testid="text-slots-booked">
