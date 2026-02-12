@@ -673,8 +673,14 @@ export class DbStorage implements IStorage {
     const statusFilter = filters?.status || ["SOFT_LOCK", "BOOKED"];
     conditions.push(inArray(availabilityCache.status, statusFilter as any));
     
+    if (filters?.propertyId) {
+      conditions.push(eq(availabilityCache.propertyId, filters.propertyId));
+    }
     if (filters?.unitId) {
       conditions.push(eq(availabilityCache.unitId, filters.unitId));
+    }
+    if (filters?.agentId) {
+      conditions.push(eq(availabilityCache.agentId, filters.agentId));
     }
     if (filters?.startTime) {
       conditions.push(gte(availabilityCache.startTimeUtc, filters.startTime));
