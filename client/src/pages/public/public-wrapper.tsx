@@ -40,8 +40,10 @@ function WithSiteConfig({ children }: { children: (config: SiteConfig) => React.
   const resolved = config || { template: "modern", tenantName: "Nexus Properties" };
   return (
     <SiteConfigContext.Provider value={resolved}>
-      {children(resolved)}
-      <ChatWidget />
+      <div className="public-theme">
+        {children(resolved)}
+        <ChatWidget />
+      </div>
     </SiteConfigContext.Provider>
   );
 }

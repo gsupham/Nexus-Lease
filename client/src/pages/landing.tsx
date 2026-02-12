@@ -52,7 +52,7 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-white public-theme">
       {/* Navigation */}
       <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-gray-100" data-testid="nav-bar">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
