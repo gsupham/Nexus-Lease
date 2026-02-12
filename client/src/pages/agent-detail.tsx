@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
-import { ArrowLeft, User, Mail, Phone, Calendar, Clock, Home, Pencil, Save, X, Trash2, Plus } from "lucide-react";
+import { ArrowLeft, User, Mail, Phone, Calendar, Clock, Home, Pencil, Save, X, Trash2, Plus, MessageSquare, ExternalLink } from "lucide-react";
 import { formatInTimezone, formatTimeInTimezone } from "@/lib/timezone";
 
 const COUNTRY_CODES = [
@@ -62,7 +62,13 @@ interface Appointment {
   startTimeUtc: string;
   endTimeUtc: string;
   status: string;
+  prospectId: string | null;
   prospectName: string | null;
+  prospectPhone: string | null;
+  prospectEmail: string | null;
+  agentId: string | null;
+  agentName: string | null;
+  conversationState: string | null;
 }
 
 interface WorkDay {
@@ -121,6 +127,8 @@ export default function AgentDetailPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [addPropertyOpen, setAddPropertyOpen] = useState(false);
   const [selectedPropertyId, setSelectedPropertyId] = useState("");
+  const [appointmentDialogOpen, setAppointmentDialogOpen] = useState(false);
+  const [selectedAppointmentId, setSelectedAppointmentId] = useState<string | null>(null);
 
   const { data: agent, isLoading } = useQuery<Agent>({
     queryKey: ["agent", id],
@@ -584,7 +592,15 @@ export default function AgentDetailPage() {
               ) : (
                 <div className="space-y-3">
                   {upcomingAppointments.map(appt => (
-                    <div key={appt.id} className="flex items-center justify-between p-3 rounded-lg border hover:border-primary/40 transition-all" data-testid={`appointment-${appt.id}`}>
+                    <div
+                      key={appt.id}
+                      className="flex items-center justify-between p-3 rounded-lg border hover:border-primary/40 transition-all cursor-pointer"
+                      data-testid={`appointment-${appt.id}`}
+                      onClick={() => {
+                        setSelectedAppointmentId(appt.id);
+                        setAppointmentDialogOpen(true);
+                      }}
+                    >
                       <div className="flex items-center gap-4">
                         <div className="text-center min-w-[50px]">
                           <p className="text-xs text-muted-foreground">{formatInTimezone(appt.startTimeUtc, getPropertyTimezone(appt.propertyId), { weekday: 'short' })}</p>
@@ -675,6 +691,102 @@ export default function AgentDetailPage() {
               </DialogFooter>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={appointmentDialogOpen} onOpenChange={setAppointmentDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Calendar className="h-5 w-5" />
+              Appointment Details
+            </DialogTitle>
+          </DialogHeader>
+          {(() => {
+            const appt = appointments?.find(a => a.id === selectedAppointmentId);
+            if (!appt) return (
+              <div className="py-8 text-center text-muted-foreground">
+                <p>No appointment details available.</p>
+              </div>
+            );
+            const tz = getPropertyTimezone(appt.propertyId);
+            return (
+              <div className="space-y-4 pt-2">
+                <div className="p-3 rounded-lg bg-muted/50">
+                  <p className="text-sm text-muted-foreground mb-1">Date & Time</p>
+                  <p className="font-semibold">
+                    {formatInTimezone(appt.startTimeUtc, tz, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                  </p>
+                  <p className="text-sm">
+                    {formatTimeInTimezone(appt.startTimeUtc, tz)} - {formatTimeInTimezone(appt.endTimeUtc, tz)}
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-lg bg-muted/50">
+                  <p className="text-sm text-muted-foreground mb-1">Property</p>
+                  <p className="font-semibold">{appt.propertyName}</p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Badge variant="default">Confirmed</Badge>
+                  {appt.conversationState && (
+                    <Badge variant="outline">{appt.conversationState}</Badge>
+                  )}
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <p className="text-sm text-muted-foreground mb-1">Prospect</p>
+                    {appt.prospectName ? (
+                      <div className="space-y-1">
+                        <p className="font-medium">{appt.prospectName}</p>
+                        {appt.prospectPhone && (
+                          <p className="text-sm flex items-center gap-2">
+                            <Phone className="h-3 w-3 text-muted-foreground" />
+                            <a href={`tel:${appt.prospectPhone}`} className="text-primary hover:underline">
+                              {appt.prospectPhone}
+                            </a>
+                          </p>
+                        )}
+                        {appt.prospectEmail && (
+                          <p className="text-sm flex items-center gap-2">
+                            <Mail className="h-3 w-3 text-muted-foreground" />
+                            <a href={`mailto:${appt.prospectEmail}`} className="text-primary hover:underline">
+                              {appt.prospectEmail}
+                            </a>
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-muted-foreground italic">No prospect info available</p>
+                    )}
+                  </div>
+                </div>
+
+                {appt.prospectId && (
+                  <div className="pt-2 border-t">
+                    <Link href={`/leads/${appt.prospectId}`}>
+                      <Button variant="outline" className="w-full" data-testid="button-view-conversation">
+                        <MessageSquare className="mr-2 h-4 w-4" />
+                        View Conversation
+                        <ExternalLink className="ml-2 h-3 w-3" />
+                      </Button>
+                    </Link>
+                  </div>
+                )}
+
+                <div className="pt-2 border-t">
+                  <Link href={`/properties/${appt.propertyId}`}>
+                    <Button variant="outline" className="w-full" data-testid="button-goto-property">
+                      <Home className="mr-2 h-4 w-4" />
+                      View Property
+                      <ExternalLink className="ml-2 h-3 w-3" />
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+            );
+          })()}
         </DialogContent>
       </Dialog>
     </div>

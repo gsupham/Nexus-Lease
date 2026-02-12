@@ -227,7 +227,7 @@ export default function PropertyDetail() {
   });
 
   const createManualBookingMutation = useMutation({
-    mutationFn: async (data: { unitId: string; startTimeUtc: string; endTimeUtc: string; prospectName: string; prospectPhone: string; prospectEmail?: string }): Promise<{ success: boolean; prospectId: string; bookingId: string; agentName?: string }> => {
+    mutationFn: async (data: { propertyId: string; startTimeUtc: string; endTimeUtc: string; prospectName: string; prospectPhone: string; prospectEmail?: string }): Promise<{ success: boolean; prospectId: string; bookingId: string; agentName?: string }> => {
       const res = await fetch("/api/availability/manual-book", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -324,25 +324,25 @@ export default function PropertyDetail() {
   const days = Array.from({ length: 14 }, (_, i) => addDays(startOfDay(selectedDate), i));
   const hours = Array.from({ length: 10 }, (_, i) => i + 8);
 
-  const getSlotUnits = (day: Date, hour: number) => {
+  const getSlotAgents = (day: Date, hour: number) => {
     const dayInfo = getDayInTimezone(day, property.timezone);
     const slotStart = localTimeToUtc(dayInfo.year, dayInfo.month, dayInfo.day, hour, 0, property.timezone);
     const slotEnd = new Date(slotStart.getTime() + 3600000);
 
     const results: Array<{
-      unitId: string;
-      unitNumber: string;
+      agentId: string;
+      agentName: string;
       status: "AVAILABLE" | "BOOKED" | "PMS_BLOCKED";
       slotId: string | null;
     }> = [];
 
-    if (!units || !calendarData) return results;
+    if (!agents || !calendarData) return results;
 
-    for (const unit of units) {
-      if (!visibleUnits.has(unit.id)) continue;
+    for (const agent of agents) {
+      if (!visibleAgents.has(agent.id)) continue;
 
       const availability = calendarData.availability?.find(a => {
-        if (a.unitId !== unit.id) return false;
+        if (a.agentId !== agent.id) return false;
         const aStart = new Date(a.startTimeUtc);
         const aEnd = new Date(a.endTimeUtc);
         return slotStart < aEnd && slotEnd > aStart;
@@ -350,19 +350,35 @@ export default function PropertyDetail() {
 
       if (availability) {
         results.push({
-          unitId: unit.id,
-          unitNumber: unit.unitNumber,
+          agentId: agent.id,
+          agentName: `${agent.firstName} ${agent.lastName}`,
           status: availability.status,
           slotId: availability.id,
         });
       }
     }
 
+    const propertyLevelBlocks = calendarData.availability?.filter(a => {
+      if (a.agentId) return false;
+      const aStart = new Date(a.startTimeUtc);
+      const aEnd = new Date(a.endTimeUtc);
+      return slotStart < aEnd && slotEnd > aStart && a.status === "PMS_BLOCKED";
+    }) || [];
+
+    for (const block of propertyLevelBlocks) {
+      results.push({
+        agentId: "property",
+        agentName: "Property Block",
+        status: "PMS_BLOCKED",
+        slotId: block.id,
+      });
+    }
+
     return results;
   };
 
-  const getStatusStyle = (status: string, unitId: string) => {
-    const color = unitColorMap[unitId];
+  const getStatusStyle = (status: string, agentId: string) => {
+    const color = agentColorMap[agentId];
     if (!color) return "bg-muted";
     switch (status) {
       case "AVAILABLE": return color.bgLight;
@@ -655,15 +671,15 @@ export default function PropertyDetail() {
             <Card className="w-56 shrink-0">
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between">
-                  <CardTitle className="text-sm">Unit Calendars</CardTitle>
+                  <CardTitle className="text-sm">Agent Calendars</CardTitle>
                   <Button
                     variant="ghost"
                     size="sm"
                     className="h-7 px-2 text-xs"
-                    onClick={toggleAllUnits}
-                    data-testid="button-toggle-all-units"
+                    onClick={toggleAllAgents}
+                    data-testid="button-toggle-all-agents"
                   >
-                    {visibleUnits.size === (units?.length || 0) ? (
+                    {visibleAgents.size === (agents?.length || 0) ? (
                       <><EyeOff className="h-3 w-3 mr-1" /> Hide All</>
                     ) : (
                       <><Eye className="h-3 w-3 mr-1" /> Show All</>
@@ -672,21 +688,21 @@ export default function PropertyDetail() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-1">
-                {units?.map(unit => {
-                  const color = unitColorMap[unit.id];
-                  const isVisible = visibleUnits.has(unit.id);
+                {agents?.map(agent => {
+                  const color = agentColorMap[agent.id];
+                  const isVisible = visibleAgents.has(agent.id);
                   return (
                     <label
-                      key={unit.id}
+                      key={agent.id}
                       className={`flex items-center gap-2 p-2 rounded-md cursor-pointer transition-colors hover:bg-muted/50 ${!isVisible ? "opacity-40" : ""}`}
-                      data-testid={`toggle-unit-${unit.id}`}
+                      data-testid={`toggle-agent-${agent.id}`}
                     >
                       <Checkbox
                         checked={isVisible}
-                        onCheckedChange={() => toggleUnit(unit.id)}
+                        onCheckedChange={() => toggleAgent(agent.id)}
                       />
                       <div className={`h-3 w-3 rounded-full shrink-0 ${color?.dot || "bg-muted"}`} />
-                      <span className="text-sm font-medium truncate">Unit {unit.unitNumber}</span>
+                      <span className="text-sm font-medium truncate">{agent.firstName} {agent.lastName}</span>
                     </label>
                   );
                 })}
@@ -734,11 +750,11 @@ export default function PropertyDetail() {
                             {hour}:00
                           </div>
                           {days.map((day, dayIdx) => {
-                            const slotUnits = getSlotUnits(day, hour);
+                            const slotAgents = getSlotAgents(day, hour);
                             const dayInfo = getDayInTimezone(day, property.timezone);
                             const slotStart = localTimeToUtc(dayInfo.year, dayInfo.month, dayInfo.day, hour, 0, property.timezone);
                             const slotEnd = new Date(slotStart.getTime() + 3600000);
-                            const hasActivity = slotUnits.length > 0;
+                            const hasActivity = slotAgents.length > 0;
 
                             if (!hasActivity) {
                               return (
@@ -750,30 +766,23 @@ export default function PropertyDetail() {
                               );
                             }
 
-                            if (slotUnits.length === 1) {
-                              const entry = slotUnits[0];
+                            if (slotAgents.length === 1) {
+                              const entry = slotAgents[0];
+                              const initials = entry.agentName.split(" ").map(n => n[0]).join("").slice(0, 2);
                               return (
                                 <div
                                   key={dayIdx}
                                   onClick={() => {
-                                    if (entry.status === "AVAILABLE") {
-                                      setBookingUnitId(entry.unitId);
-                                      setBookingSlotStart(slotStart);
-                                      setBookingSlotEnd(slotEnd);
-                                      setProspectName("");
-                                      setProspectPhone("");
-                                      setProspectEmail("");
-                                      setBookingDialogOpen(true);
-                                    } else if (entry.status === "BOOKED" && entry.slotId) {
+                                    if (entry.status === "BOOKED" && entry.slotId) {
                                       setSelectedSlotId(entry.slotId);
                                       setAppointmentDialogOpen(true);
                                     }
                                   }}
-                                  className={`h-8 rounded cursor-pointer transition-all flex items-center justify-center group ${getStatusStyle(entry.status, entry.unitId)} hover:opacity-80`}
-                                  title={`Unit ${entry.unitNumber} - ${entry.status}`}
+                                  className={`h-8 rounded cursor-pointer transition-all flex items-center justify-center group ${getStatusStyle(entry.status, entry.agentId)} hover:opacity-80`}
+                                  title={`${entry.agentName} - ${entry.status}`}
                                   data-testid={`slot-${getLocalDateString(day, property.timezone)}-${hour}`}
                                 >
-                                  <span className="text-[9px] font-bold opacity-70">{entry.unitNumber}</span>
+                                  <span className="text-[9px] font-bold opacity-70">{initials}</span>
                                 </div>
                               );
                             }
@@ -784,29 +793,24 @@ export default function PropertyDetail() {
                                 className="h-8 rounded flex gap-[1px] overflow-hidden"
                                 data-testid={`slot-${getLocalDateString(day, property.timezone)}-${hour}`}
                               >
-                                {slotUnits.map((entry) => (
-                                  <div
-                                    key={entry.unitId}
-                                    onClick={() => {
-                                      if (entry.status === "AVAILABLE") {
-                                        setBookingUnitId(entry.unitId);
-                                        setBookingSlotStart(slotStart);
-                                        setBookingSlotEnd(slotEnd);
-                                        setProspectName("");
-                                        setProspectPhone("");
-                                        setProspectEmail("");
-                                        setBookingDialogOpen(true);
-                                      } else if (entry.status === "BOOKED" && entry.slotId) {
-                                        setSelectedSlotId(entry.slotId);
-                                        setAppointmentDialogOpen(true);
-                                      }
-                                    }}
-                                    className={`flex-1 cursor-pointer transition-all flex items-center justify-center group ${getStatusStyle(entry.status, entry.unitId)} hover:opacity-80`}
-                                    title={`Unit ${entry.unitNumber} - ${entry.status}`}
-                                  >
-                                    <span className="text-[8px] font-bold opacity-70 truncate px-[1px]">{entry.unitNumber}</span>
-                                  </div>
-                                ))}
+                                {slotAgents.map((entry) => {
+                                  const initials = entry.agentName.split(" ").map(n => n[0]).join("").slice(0, 2);
+                                  return (
+                                    <div
+                                      key={entry.agentId}
+                                      onClick={() => {
+                                        if (entry.status === "BOOKED" && entry.slotId) {
+                                          setSelectedSlotId(entry.slotId);
+                                          setAppointmentDialogOpen(true);
+                                        }
+                                      }}
+                                      className={`flex-1 cursor-pointer transition-all flex items-center justify-center group ${getStatusStyle(entry.status, entry.agentId)} hover:opacity-80`}
+                                      title={`${entry.agentName} - ${entry.status}`}
+                                    >
+                                      <span className="text-[8px] font-bold opacity-70 truncate px-[1px]">{initials}</span>
+                                    </div>
+                                  );
+                                })}
                               </div>
                             );
                           })}
@@ -840,11 +844,6 @@ export default function PropertyDetail() {
                 <p className="text-sm">
                   {formatTimeInTimezone(selectedAppointment.startTimeUtc, property.timezone)} - {formatTimeInTimezone(selectedAppointment.endTimeUtc, property.timezone)}
                 </p>
-              </div>
-
-              <div className="p-3 rounded-lg bg-muted/50">
-                <p className="text-sm text-muted-foreground mb-1">Unit</p>
-                <p className="font-semibold">Unit {selectedAppointment.unitNumber}</p>
               </div>
 
               <div className="flex items-center gap-2">
@@ -908,15 +907,17 @@ export default function PropertyDetail() {
                 </div>
               )}
 
-              <div className="pt-2 border-t">
-                <Link href={`/units/${selectedAppointment.unitId}`}>
-                  <Button variant="outline" className="w-full" data-testid="button-goto-unit">
-                    <Home className="mr-2 h-4 w-4" />
-                    Go to Unit {selectedAppointment.unitNumber}
-                    <ExternalLink className="ml-2 h-3 w-3" />
-                  </Button>
-                </Link>
-              </div>
+              {selectedAppointment.agentId && (
+                <div className="pt-2 border-t">
+                  <Link href={`/agents/${selectedAppointment.agentId}`}>
+                    <Button variant="outline" className="w-full" data-testid="button-goto-agent">
+                      <User className="mr-2 h-4 w-4" />
+                      View Agent Profile
+                      <ExternalLink className="ml-2 h-3 w-3" />
+                    </Button>
+                  </Link>
+                </div>
+              )}
 
             </div>
           ) : (
@@ -937,7 +938,7 @@ export default function PropertyDetail() {
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 pt-2">
-            {bookingSlotStart && bookingSlotEnd && bookingUnitId && (
+            {bookingSlotStart && bookingSlotEnd && (
               <div className="p-3 rounded-lg bg-muted/50">
                 <p className="text-sm text-muted-foreground mb-1">Time Slot ({timezoneAbbreviation(property.timezone)})</p>
                 <p className="font-semibold">
@@ -947,7 +948,7 @@ export default function PropertyDetail() {
                   {formatTimeInTimezone(bookingSlotStart, property.timezone)} - {formatTimeInTimezone(bookingSlotEnd, property.timezone)}
                 </p>
                 <p className="text-sm text-muted-foreground mt-1">
-                  Unit {units?.find(u => u.id === bookingUnitId)?.unitNumber || "?"}
+                  {property.name}
                 </p>
               </div>
             )}
@@ -990,12 +991,12 @@ export default function PropertyDetail() {
               <Button
                 className="flex-1"
                 onClick={() => {
-                  if (!prospectName.trim() || !prospectPhone.trim() || !bookingSlotStart || !bookingSlotEnd || !bookingUnitId) {
+                  if (!prospectName.trim() || !prospectPhone.trim() || !bookingSlotStart || !bookingSlotEnd) {
                     toast.error("Please enter prospect name and phone number");
                     return;
                   }
                   createManualBookingMutation.mutate({
-                    unitId: bookingUnitId,
+                    propertyId: id!,
                     startTimeUtc: bookingSlotStart.toISOString(),
                     endTimeUtc: bookingSlotEnd.toISOString(),
                     prospectName: prospectName.trim(),
