@@ -94,6 +94,7 @@ router.post("/availability/manual-book", requireTenant, asyncHandler(async (req,
     activePropertyId: propertyId,
     activeUnitId: unitId || null,
     assignedAgentId: assignedAgentId || null,
+    lastSlotOfferedId: bookingResult.bookingId || null,
   });
   
   sendSuccess(res, { 

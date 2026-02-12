@@ -450,6 +450,7 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         activePropertyId: property.id, activeUnitId: unitIdOfInterest || null,
         preferredBedrooms: preferredBedrooms || null, preferredBudget: preferredBudget || null,
         tourStartTime: tourStart, tourEndTime: tourEnd,
+        lastSlotOfferedId: bookingResult.bookingId || null,
       });
       const tenant = await storage.getTenant(property.tenantId);
       const tenantSettings = await storage.getTenantSettings(property.tenantId);

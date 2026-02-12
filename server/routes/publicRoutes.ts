@@ -239,6 +239,7 @@ router.post("/properties/:id/book-tour", asyncHandler(async (req: Request, res: 
     activePropertyId: property.id, activeUnitId: null,
     preferredBedrooms: preferredBedrooms || null, preferredBudget: preferredBudget || null,
     tourStartTime: tourStart, tourEndTime: tourEnd,
+    lastSlotOfferedId: bookingResult.bookingId || null,
   });
 
   const tenant = await storage.getTenant(property.tenantId);

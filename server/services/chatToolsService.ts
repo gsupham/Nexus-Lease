@@ -265,6 +265,7 @@ async function executeToolCall(name: string, args: Record<string, unknown>, tena
         preferredBudget: preferredBudget || null,
         tourStartTime: tourStart,
         tourEndTime: tourEnd,
+        lastSlotOfferedId: bookingResult.bookingId || null,
       });
 
       const tenant = await storage.getTenant(property.tenantId);
