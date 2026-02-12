@@ -67,14 +67,16 @@ interface Appointment {
 
 interface AvailabilityEntry {
   id: string;
-  unitId: string;
+  propertyId: string;
+  agentId: string | null;
+  unitId: string | null;
   startTimeUtc: string;
   endTimeUtc: string;
   status: "AVAILABLE" | "BOOKED" | "PMS_BLOCKED";
   source: string;
 }
 
-const UNIT_COLORS = [
+const AGENT_COLORS = [
   { bg: "bg-blue-500", bgLight: "bg-blue-500/20", bgMed: "bg-blue-500/40", bgStrong: "bg-blue-500/60", text: "text-blue-700", dot: "bg-blue-500", border: "border-blue-300", hex: "#3b82f6" },
   { bg: "bg-emerald-500", bgLight: "bg-emerald-500/20", bgMed: "bg-emerald-500/40", bgStrong: "bg-emerald-500/60", text: "text-emerald-700", dot: "bg-emerald-500", border: "border-emerald-300", hex: "#10b981" },
   { bg: "bg-amber-500", bgLight: "bg-amber-500/20", bgMed: "bg-amber-500/40", bgStrong: "bg-amber-500/60", text: "text-amber-700", dot: "bg-amber-500", border: "border-amber-300", hex: "#f59e0b" },
@@ -91,13 +93,12 @@ export default function PropertyDetail() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
 
-  const [visibleUnits, setVisibleUnits] = useState<Set<string>>(new Set());
-  const [unitColorMap, setUnitColorMap] = useState<Record<string, typeof UNIT_COLORS[0]>>({});
+  const [visibleAgents, setVisibleAgents] = useState<Set<string>>(new Set());
+  const [agentColorMap, setAgentColorMap] = useState<Record<string, typeof AGENT_COLORS[0]>>({});
   const [selectedDate] = useState(new Date());
   const [appointmentDialogOpen, setAppointmentDialogOpen] = useState(false);
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
   const [bookingDialogOpen, setBookingDialogOpen] = useState(false);
-  const [bookingUnitId, setBookingUnitId] = useState<string | null>(null);
   const [bookingSlotStart, setBookingSlotStart] = useState<Date | null>(null);
   const [bookingSlotEnd, setBookingSlotEnd] = useState<Date | null>(null);
   const [prospectName, setProspectName] = useState("");
@@ -162,21 +163,20 @@ export default function PropertyDetail() {
   const selectedAppointment = appointments?.find(a => a.id === selectedSlotId) || null;
 
   useEffect(() => {
-    if (units && units.length > 0) {
-      const newColorMap: Record<string, typeof UNIT_COLORS[0]> = {};
-      units.forEach((unit, index) => {
-        newColorMap[unit.id] = UNIT_COLORS[index % UNIT_COLORS.length];
+    if (agents && agents.length > 0) {
+      const newColorMap: Record<string, typeof AGENT_COLORS[0]> = {};
+      agents.forEach((agent, index) => {
+        newColorMap[agent.id] = AGENT_COLORS[index % AGENT_COLORS.length];
       });
-      setUnitColorMap(newColorMap);
-
-      setVisibleUnits(prev => {
+      setAgentColorMap(newColorMap);
+      setVisibleAgents(prev => {
         if (prev.size === 0) {
-          return new Set(units.map(u => u.id));
+          return new Set(agents.map(a => a.id));
         }
         return prev;
       });
     }
-  }, [units]);
+  }, [agents]);
 
   const [headline, setHeadline] = useState(property?.headline || "");
   const [publicDescription, setPublicDescription] = useState(property?.publicDescription || "");
@@ -277,24 +277,24 @@ export default function PropertyDetail() {
     updatePhotosMutation.mutate(currentPhotos.filter((p) => p !== photoToRemove));
   };
 
-  const toggleUnit = (unitId: string) => {
-    setVisibleUnits(prev => {
+  const toggleAgent = (agentId: string) => {
+    setVisibleAgents(prev => {
       const next = new Set(prev);
-      if (next.has(unitId)) {
-        next.delete(unitId);
+      if (next.has(agentId)) {
+        next.delete(agentId);
       } else {
-        next.add(unitId);
+        next.add(agentId);
       }
       return next;
     });
   };
 
-  const toggleAllUnits = () => {
-    if (!units) return;
-    if (visibleUnits.size === units.length) {
-      setVisibleUnits(new Set());
+  const toggleAllAgents = () => {
+    if (!agents) return;
+    if (visibleAgents.size === agents.length) {
+      setVisibleAgents(new Set());
     } else {
-      setVisibleUnits(new Set(units.map(u => u.id)));
+      setVisibleAgents(new Set(agents.map(a => a.id)));
     }
   };
 
