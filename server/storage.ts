@@ -750,9 +750,8 @@ export class DbStorage implements IStorage {
           prospectPhone = lead.prospectPhone;
           prospectEmail = lead.prospectEmail;
           conversationState = lead.currentState;
-          agentId = lead.assignedAgentId;
-          
           if (lead.assignedAgentId) {
+            agentId = lead.assignedAgentId;
             const [agent] = await db
               .select()
               .from(agents)
@@ -774,9 +773,8 @@ export class DbStorage implements IStorage {
           prospectPhone = lead.prospectPhone;
           prospectEmail = lead.prospectEmail;
           conversationState = lead.currentState;
-          agentId = lead.assignedAgentId;
-          
           if (lead.assignedAgentId) {
+            agentId = lead.assignedAgentId;
             const [agent] = await db
               .select()
               .from(agents)
@@ -807,15 +805,7 @@ export class DbStorage implements IStorage {
       };
     }));
 
-    let filteredResults = results;
-    if (filters?.propertyId) {
-      filteredResults = filteredResults.filter(r => r.propertyId === filters.propertyId);
-    }
-    if (filters?.agentId) {
-      filteredResults = filteredResults.filter(r => r.agentId === filters.agentId);
-    }
-
-    return filteredResults;
+    return results;
   }
 
   async getPublishedProperties(tenantId: string): Promise<Property[]> {
